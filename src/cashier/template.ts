@@ -35,6 +35,8 @@ export interface ReceiptTemplate {
   /** Dishes and their amounts. */
   items: StylePart
   totalLabel: TextPart
+  /** Print the bank-transfer VietQR (with its title, account and memo) when money is left to transfer. */
+  showQr: boolean
   qrTitle: TextPart
   prebillFooter: TextPart
   /** Thank-you line (the text is the shop's footer). */
@@ -56,6 +58,7 @@ export const DEFAULT_TEMPLATE: ReceiptTemplate = {
   showStaff: true,
   items: { size: 1, bold: false },
   totalLabel: { text: 'TỔNG CỘNG', size: 2, bold: true },
+  showQr: true,
   qrTitle: { text: 'QUÉT MÃ ĐỂ CHUYỂN KHOẢN', size: 1, bold: true },
   prebillFooter: { text: 'Quý khách vui lòng kiểm tra món trước khi thanh toán.', size: 1, bold: false },
   footer: { size: 1, bold: false },
@@ -92,6 +95,7 @@ export function receiptTemplate(v: unknown): ReceiptTemplate {
     showStaff: typeof o.showStaff === 'boolean' ? o.showStaff : d.showStaff,
     items: style(o.items, d.items),
     totalLabel: text(o.totalLabel, d.totalLabel),
+    showQr: typeof o.showQr === 'boolean' ? o.showQr : d.showQr,
     qrTitle: text(o.qrTitle, d.qrTitle),
     prebillFooter: text(o.prebillFooter, d.prebillFooter),
     footer: style(o.footer, d.footer),

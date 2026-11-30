@@ -468,7 +468,11 @@ describe('receipt line layout (48 characters)', () => {
       setPrintSettings(DEFAULT_PRINT)
     }
     // anything stored that is not a template reads as the defaults
-    expect(receiptTemplate({ billTitle: { text: 5, size: 7 }, showStaff: 'x' })).toEqual(DEFAULT_TEMPLATE)
+    expect(receiptTemplate({ billTitle: { text: 5, size: 7 }, showStaff: 'x', showQr: 1 })).toEqual(DEFAULT_TEMPLATE)
+    // QR switched off: no QR block, no bank line
+    const noQr = receiptBlocks({ ...data, kind: 'prebill', qr: { payload: 'X', amount: 1000, memo: 'HD1' }, shop: { ...shop, receiptTemplate: { ...DEFAULT_TEMPLATE, showQr: false } } })
+    expect(noQr.some(b => b.kind === 'qr')).toBe(false)
+    expect(texts(noQr).some(b => b.text.includes('Nội dung: HD1'))).toBe(false)
   })
 
   it('shift report fits 48 columns and shows expected vs counted', () => {

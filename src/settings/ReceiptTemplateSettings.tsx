@@ -152,7 +152,14 @@ export function ReceiptTemplateSettings(props: { floor: FloorState; repo: FloorR
               <StyleRow value={t.items} disabled={off} onChange={v => setT('items', v)} />
             </div>
             <TextRow label="Chữ dòng tổng tiền" value={t.totalLabel} disabled={off} onChange={v => setT('totalLabel', v)} placeholder="TỔNG CỘNG" />
-            <TextRow label="Chữ trên mã QR chuyển khoản" value={t.qrTitle} disabled={off} onChange={v => setT('qrTitle', v)} />
+          </Section>
+
+          <Section title="Mã QR chuyển khoản">
+            <div className="tpl-part">
+              <Switch checked={t.showQr} disabled={off} onChange={v => setT('showQr', v)} label="In mã QR ngân hàng trên hoá đơn và phiếu tạm tính" />
+              <p className="muted small">Tắt thì không in mã QR, tên ngân hàng, số tài khoản và nội dung chuyển khoản.</p>
+            </div>
+            {t.showQr && <TextRow label="Chữ trên mã QR" value={t.qrTitle} disabled={off} onChange={v => setT('qrTitle', v)} />}
           </Section>
 
           <Section title="Cuối bill">

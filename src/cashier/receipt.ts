@@ -272,7 +272,7 @@ export function receiptBlocks(d: ReceiptData): Block[] {
     }
   }
 
-  if (d.qr) {
+  if (d.qr && tp.showQr) {
     t(rule())
     out.push(...textPart(tp.qrTitle))
     out.push({ kind: 'qr', payload: d.qr.payload })
