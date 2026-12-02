@@ -35,9 +35,11 @@ import {
   presetDays,
   revenue,
   revenueByArea,
+  revenueByStaff,
   shortVnd,
   weekday,
   type AreaRow,
+  type StaffRow,
   type Preset,
   type Revenue,
 } from './report'
@@ -403,6 +405,7 @@ function RevenuePage(props: { repo: FloorRepo; floor: FloorState; range: Range; 
   const { areas, tables } = props.floor
   const byArea = useMemo(() => (h ? revenueByArea(h, { areas, tables }) : []), [h, areas, tables])
   const prevByArea = useMemo(() => new Map((ph ? revenueByArea(ph, { areas, tables }) : []).map(a => [a.key, a.sales])), [ph, areas, tables])
+  const byStaff = useMemo(() => (h ? revenueByStaff(h) : []), [h])
   const [allItems, setAllItems] = useState(false)
   if (!rev) return <p className="empty">Đang tính doanh thu…</p>
   const prevName = days === 1 ? 'hôm trước' : `${days} ngày trước đó`
@@ -419,7 +422,7 @@ function RevenuePage(props: { repo: FloorRepo; floor: FloorState; range: Range; 
       <section className="card">
         <div className="card-head">
           <h2>Chi tiết</h2>
-          <button type="button" className="btn btn-small" disabled={!rev.bills} onClick={() => downloadCsv(`doanh-thu_${range.fromDay}_${range.toDay}.csv`, revenueCsv(rev, byArea))}>
+          <button type="button" className="btn btn-small" disabled={!rev.bills} onClick={() => downloadCsv(`doanh-thu_${range.fromDay}_${range.toDay}.csv`, revenueCsv(rev, byArea, byStaff))}>
             ⬇ Xuất CSV
           </button>
         </div>
@@ -517,6 +520,21 @@ function RevenuePage(props: { repo: FloorRepo; floor: FloorState; range: Range; 
               {allItems ? 'Thu gọn' : `Xem tất cả ${rev.items.length} món`}
             </button>
           )}
+        </section>
+        <section className="card">
+          <div className="card-head">
+            <h2>Theo nhân viên phục vụ</h2>
+            <span className="muted small">người mở bàn / nhận đơn</span>
+          </div>
+          {!byStaff.length && <p className="empty">Chưa có hoá đơn.</p>}
+          <Bars
+            rows={byStaff.map(s => ({
+              key: s.name,
+              label: s.name,
+              value: s.sales,
+              note: `${s.bills} HĐ · TB ${shortVnd(s.average)} · ${rev.sales ? Math.round((s.sales / rev.sales) * 100) : 0}%`,
+            }))}
+          />
         </section>
         <section className="card">
           <h2>Theo thu ngân</h2>
@@ -654,7 +672,7 @@ function billsCsv(bills: Bill[], h: BillHistory): string {
   ])
 }
 
-function revenueCsv(rev: Revenue, byArea: AreaRow[]): string {
+function revenueCsv(rev: Revenue, byArea: AreaRow[], byStaff: StaffRow[]): string {
   return csv([
     ['Ngày', 'Số hoá đơn', 'Doanh thu'],
     ...rev.byDay.map(d => [dayLabel(d.day, true), d.bills, d.sales]),
@@ -662,6 +680,12 @@ function revenueCsv(rev: Revenue, byArea: AreaRow[]): string {
     [],
     ['Khu', 'Số hoá đơn', 'Doanh thu'],
     ...byArea.map(a => [a.name, a.bills, a.sales]),
+    [],
+    ['Nhân viên phục vụ', 'Số hoá đơn', 'Doanh thu', 'TB / hoá đơn'],
+    ...byStaff.map(s => [s.name, s.bills, s.sales, s.average]),
+    [],
+    ['Thu ngân', 'Số hoá đơn', 'Doanh thu'],
+    ...rev.byCashier.map(c => [c.name, c.bills, c.sales]),
     [],
     ['Món', 'Số lượng', 'Tiền hàng'],
     ...rev.items.map(i => [i.name, i.qty, i.amount]),

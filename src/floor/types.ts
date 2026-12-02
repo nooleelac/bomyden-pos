@@ -467,6 +467,8 @@ export interface BillPlace {
   orderId: string
   kind: OrderKind
   tableId: string | null
+  /** Staff who opened the order (the waiter who took the table, or who accepted a QR/web order); '' = unknown. */
+  openedBy?: string
 }
 
 /** Ca thu ngân: one open shift per register; cash needs an open shift. */

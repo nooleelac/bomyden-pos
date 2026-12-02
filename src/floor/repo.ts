@@ -9,7 +9,7 @@ import type { Menu } from '../menu/types'
 import { newId } from '../menu/repo'
 import * as E from './engine'
 import { seedFloor } from './seed'
-import type { Actor, Area, BankFeedStatus, BillHistory, CallChips, GuestGeoSettings, FloorState, LineStatus, PaymentSettings, ReceiptSettings, SendLineInput, Shift, Table } from './types'
+import type { Actor, Area, BankFeedStatus, BillHistory, BillPlace, CallChips, GuestGeoSettings, FloorState, LineStatus, PaymentSettings, ReceiptSettings, SendLineInput, Shift, Table } from './types'
 
 export interface FloorRepo {
   readonly source: 'sample' | 'supabase'
@@ -253,7 +253,9 @@ export function createMemoryFloorRepo(opts: MemoryFloorOptions): FloorRepo {
         .filter(l => l.status !== 'void' && ids.has(l.orderId))
         .map(l => ({ orderId: l.orderId, name: l.name, variantName: l.variantName, qty: l.qty, amount: l.price * l.qty }))
       const online = (state.onlineOrders ?? []).filter(r => r.orderId && ids.has(r.orderId))
-      const places = state.orders.filter(o => ids.has(o.id)).map(o => ({ orderId: o.id, kind: o.kind, tableId: o.tableId }))
+      const places: BillPlace[] = state.orders.filter(o => ids.has(o.id)).map(o => ({ orderId: o.id, kind: o.kind, tableId: o.tableId, openedBy: o.openedBy }))
+      const oldPlaces = (old.places ?? []).filter(p => ids.has(p.orderId) && !places.some(x => x.orderId === p.orderId))
+      places.push(...oldPlaces)
       return structuredClone({ bills, lines: [...old.lines.filter(l => ids.has(l.orderId)), ...own], online, places })
     },
     saveArea: a => run((s, c) => E.saveArea(s, a, c)),

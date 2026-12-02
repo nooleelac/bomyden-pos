@@ -383,8 +383,12 @@ export function createSupabaseFloorRepo(db: SupabaseClient, opts: SupabaseFloorO
       }
       const places: BillPlace[] = []
       for (let i = 0; i < orderIds.length; i += 200) {
-        const part = await rows(db.from('orders').select('id, kind, table_id').in('id', orderIds.slice(i, i + 200)))
-        places.push(...part.map((o): BillPlace => ({ orderId: s(o.id), kind: o.kind === 'takeaway' ? 'takeaway' : 'dine_in', tableId: sn(o.table_id) })))
+        const part = await rows(db.from('orders').select('id, kind, table_id, opened_by').in('id', orderIds.slice(i, i + 200)))
+        places.push(
+          ...part.map((o): BillPlace => ({
+            orderId: s(o.id), kind: o.kind === 'takeaway' ? 'takeaway' : 'dine_in', tableId: sn(o.table_id), openedBy: o.opened_by ? names.get(o.opened_by) ?? '' : '',
+          })),
+        )
       }
       return { bills, lines, online, places }
     },

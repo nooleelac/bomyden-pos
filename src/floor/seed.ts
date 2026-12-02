@@ -4,7 +4,7 @@
 import { SAMPLE_SHOP } from '../cashier/config'
 import type { Menu } from '../menu/types'
 import { addSharedOrder, openShift, openTable, payOrder, printBill, quoteBill, requestBill, sendLines, setLineStatus, setPartStatus, type Ctx } from './engine'
-import type { Area, Bill, BillHistory, FloorState, SoldLine, Table } from './types'
+import type { Area, Bill, BillHistory, BillPlace, FloorState, SoldLine, Table } from './types'
 
 export function seedFloor(): FloorState {
   const areas: Area[] = [
@@ -131,6 +131,7 @@ export function sampleBillHistory(menu: Menu, now = new Date(), days = 45): Bill
     .filter(d => d.price > 0)
   const bills: Bill[] = []
   const lines: SoldLine[] = []
+  const places: BillPlace[] = []
   let no = 0
   for (let back = days; back >= 1; back--) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back)
@@ -156,9 +157,12 @@ export function sampleBillHistory(menu: Menu, now = new Date(), days = 45): Bill
       const r = rnd()
       const method = r < 0.5 ? 'cash' : r < 0.9 ? 'bank' : 'card'
       const cashier = rnd() < 0.6 ? 'Lan' : 'Minh'
+      const tableLabel = rnd() < 0.12 ? `MV-${String(1 + Math.floor(rnd() * 20)).padStart(2, '0')}` : String(1 + Math.floor(rnd() * 24))
+      const takeaway = tableLabel.startsWith('MV-')
+      places.push({ orderId, kind: takeaway ? 'takeaway' : 'dine_in', tableId: null, openedBy: takeaway ? cashier : pick(['Hùng', 'Mai', 'Mai', 'Hùng', 'Quân']) })
       bills.push({
         id: orderId, orderId, billNo: 'HDM' + String(no).padStart(5, '0'),
-        tableLabel: rnd() < 0.12 ? `MV-${String(1 + Math.floor(rnd() * 20)).padStart(2, '0')}` : String(1 + Math.floor(rnd() * 24)),
+        tableLabel,
         subtotal, discount, discountReason: discount ? 'Khách quen' : '', serviceCharge: 0, vatAdded: 0, vatTotal: vat, rounding: total - raw, total,
         vatLines: [{ vatRate: 8, priceIncludesVat: true, base: raw - vat, vat }],
         payments: [{ id: `${orderId}-p`, method, amount: total, tendered: null, ref: '', receivedBy: cashier, receivedAt: paidAt }],
@@ -166,5 +170,5 @@ export function sampleBillHistory(menu: Menu, now = new Date(), days = 45): Bill
       })
     }
   }
-  return { bills, lines }
+  return { bills, lines, places }
 }

@@ -178,6 +178,32 @@ export function revenueByArea(h: BillHistory, plan: FloorPlan): AreaRow[] {
   return [...rows.values()].sort((a, b) => b.sales - a.sales)
 }
 
+export interface StaffRow {
+  name: string
+  bills: number
+  sales: number
+  /** Money per bill. */
+  average: number
+}
+
+/**
+ * Doanh thu theo nhân viên phục vụ: each bill goes to whoever opened its order (took the table, or accepted the QR/web order).
+ * Bills whose order is gone or was opened by nobody known land on "Không rõ". Most money first.
+ */
+export function revenueByStaff(h: BillHistory): StaffRow[] {
+  const who = new Map((h.places ?? []).map(p => [p.orderId, p.openedBy?.trim() || '']))
+  const rows = new Map<string, StaffRow>()
+  for (const b of h.bills) {
+    const name = who.get(b.orderId) || 'Không rõ'
+    const r = rows.get(name) ?? { name, bills: 0, sales: 0, average: 0 }
+    r.bills++
+    r.sales += b.total
+    rows.set(name, r)
+  }
+  for (const r of rows.values()) r.average = Math.round(r.sales / r.bills)
+  return [...rows.values()].sort((a, b) => (a.name === 'Không rõ' ? 1 : 0) - (b.name === 'Không rõ' ? 1 : 0) || b.sales - a.sales)
+}
+
 export function revenue(h: BillHistory, fromDay: string, toDay: string, dayStart = '06:00'): Revenue {
   const byMethod: Record<PayMethod, number> = { cash: 0, bank: 0, card: 0 }
   const days = new Map<string, DayRow>()

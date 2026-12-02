@@ -3,7 +3,7 @@ import { canOpen, manageFor } from '../auth/guards'
 import { seedMenu } from '../menu/seed'
 import { sampleBillHistory } from '../floor/seed'
 import type { Bill } from '../floor/types'
-import { addDays, businessDay, dayRange, filterBills, presetDays, revenue, revenueByArea } from './report'
+import { addDays, businessDay, dayRange, filterBills, presetDays, revenue, revenueByArea, revenueByStaff } from './report'
 
 const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).toISOString()
 const bill = (id: string, paidAt: string, total: number, method: 'cash' | 'bank' | 'card' = 'cash'): Bill => ({
@@ -119,5 +119,25 @@ describe('revenue by area', () => {
     const by = Object.fromEntries(rows.map(r => [r.key, [r.bills, r.sales]]))
     expect(by).toEqual({ out: [2, 300000], _takeaway: [1, 50000], _delivery: [1, 70000], _other: [2, 40000], in: [0, 0], vip: [0, 0] })
     expect(rows[0].name).toBe('Sân vườn')
+  })
+})
+
+describe('revenue by staff', () => {
+  it('credits the waiter who opened the order; unknown last', () => {
+    const b = (id: string, total: number) => bill(id, at(2026, 10, 18, 19), total)
+    const rows = revenueByStaff({
+      bills: [b('1', 100000), b('2', 300000), b('3', 50000), b('4', 999000)],
+      lines: [],
+      places: [
+        { orderId: 'o-1', kind: 'dine_in', tableId: null, openedBy: 'Mai' },
+        { orderId: 'o-2', kind: 'dine_in', tableId: null, openedBy: 'Hùng' },
+        { orderId: 'o-3', kind: 'dine_in', tableId: null, openedBy: 'Mai' },
+      ],
+    })
+    expect(rows).toEqual([
+      { name: 'Hùng', bills: 1, sales: 300000, average: 300000 },
+      { name: 'Mai', bills: 2, sales: 150000, average: 75000 },
+      { name: 'Không rõ', bills: 1, sales: 999000, average: 999000 },
+    ])
   })
 })
