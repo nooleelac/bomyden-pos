@@ -32,9 +32,11 @@ export interface PrintSettings {
   bold: boolean
   /** Blank paper after the last line, so the tear bar does not cut it. */
   feedMm: number
+  /** Print the bill by itself as soon as the payment is taken on this device (no tap on "In hoá đơn"). */
+  autoPrint: boolean
 }
 
-export const DEFAULT_PRINT: PrintSettings = { target: { kind: 'dialog' }, paper: 80, size: 's', bold: true, feedMm: 8 }
+export const DEFAULT_PRINT: PrintSettings = { target: { kind: 'dialog' }, paper: 80, size: 's', bold: true, feedMm: 8, autoPrint: false }
 export const FEED_MAX = 30
 
 const KEY = 'bmd-print'
@@ -65,6 +67,7 @@ function clean(v: Partial<PrintSettings>): PrintSettings {
     size: v.size === 'm' || v.size === 'l' ? v.size : 's',
     bold: v.bold ?? DEFAULT_PRINT.bold,
     feedMm: Math.max(0, Math.min(FEED_MAX, Math.round(Number(v.feedMm ?? DEFAULT_PRINT.feedMm)) || 0)),
+    autoPrint: v.autoPrint === true,
   }
 }
 

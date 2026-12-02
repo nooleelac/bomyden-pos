@@ -3,7 +3,7 @@ import { canOpen, manageFor } from '../auth/guards'
 import { seedMenu } from '../menu/seed'
 import { sampleBillHistory } from '../floor/seed'
 import type { Bill } from '../floor/types'
-import { addDays, businessDay, dayRange, filterBills, presetDays, revenue } from './report'
+import { addDays, businessDay, dayRange, filterBills, presetDays, revenue, revenueByArea } from './report'
 
 const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).toISOString()
 const bill = (id: string, paidAt: string, total: number, method: 'cash' | 'bank' | 'card' = 'cash'): Bill => ({
@@ -64,9 +64,9 @@ describe('revenue', () => {
 
 describe('Quản lý in the menu', () => {
   it('owner and manager see both; cashier sees bills only; waiter and kitchen see none', () => {
-    expect(manageFor('owner').map(i => i.href)).toEqual(['#/hoa-don', '#/doanh-thu', '#/kiem-soat'])
-    expect(manageFor('manager').map(i => i.href)).toEqual(['#/hoa-don', '#/doanh-thu', '#/kiem-soat'])
-    expect(manageFor('cashier').map(i => i.href)).toEqual(['#/hoa-don'])
+    expect(manageFor('owner').map(i => i.href)).toEqual(['#/hoa-don', '#/doanh-thu', '#/bao-cao-ca', '#/kiem-soat'])
+    expect(manageFor('manager').map(i => i.href)).toEqual(['#/hoa-don', '#/doanh-thu', '#/bao-cao-ca', '#/kiem-soat'])
+    expect(manageFor('cashier').map(i => i.href)).toEqual([])
     expect(manageFor('waiter')).toEqual([])
     expect(manageFor('kitchen')).toEqual([])
     expect(canOpen('cashier', ['doanh-thu'])).toBe(false)
@@ -89,5 +89,35 @@ describe('transfers by account', () => {
     const r = revenue({ bills, lines: [] }, '2026-10-18', '2026-10-18')
     expect(r.byBank.map(x => [x.bank?.bankName ?? null, x.amount, x.count])).toEqual([['MB Bank', 300000, 1], ['VPBank', 250000, 2], [null, 900000, 1]])
     expect(r.byBank.reduce((t, x) => t + x.amount, 0)).toBe(r.byMethod.bank)
+  })
+})
+
+describe('revenue by area', () => {
+  const plan = {
+    areas: [
+      { id: 'in', name: 'Trong nhà', sort: 1, active: true },
+      { id: 'out', name: 'Sân vườn', sort: 2, active: true },
+      { id: 'vip', name: 'VIP', sort: 3, active: true },
+    ],
+    tables: [
+      { id: 't1', areaId: 'in', name: '1', seats: 4, sort: 1, active: true, temporary: false },
+      { id: 't12', areaId: 'out', name: '12', seats: 4, sort: 1, active: true, temporary: false },
+    ],
+  }
+  const b = (id: string, label: string, total: number) => ({ ...bill(id, at(2026, 10, 18, 19), total), tableLabel: label })
+  it('places bills by order table, takeaway, delivery, and by label when there is no order link', () => {
+    const h = {
+      bills: [b('1', '1', 100000), b('2', '12-B', 200000), b('3', 'MV-03', 50000), b('4', 'MV-04', 70000), b('5', '99', 10000), b('6', 'x', 30000)],
+      lines: [],
+      places: [
+        { orderId: 'o-1', kind: 'dine_in' as const, tableId: 't12' },
+        { orderId: 'o-3', kind: 'takeaway' as const, tableId: null },
+      ],
+      online: [{ orderId: 'o-4' }] as never[],
+    }
+    const rows = revenueByArea(h, plan)
+    const by = Object.fromEntries(rows.map(r => [r.key, [r.bills, r.sales]]))
+    expect(by).toEqual({ out: [2, 300000], _takeaway: [1, 50000], _delivery: [1, 70000], _other: [2, 40000], in: [0, 0], vip: [0, 0] })
+    expect(rows[0].name).toBe('Sân vườn')
   })
 })

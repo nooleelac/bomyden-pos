@@ -14,6 +14,7 @@ import type { FloorRepo } from '../floor/repo'
 import type { FloorState, ShopProfile } from '../floor/types'
 import { Section, Switch } from '../menu/ui'
 import { PrinterConnect } from './PrinterConnect'
+import { PrinterGuide } from './PrinterGuide'
 import { sampleReceipt } from './sampleReceipt'
 
 /** Ruler that fills one line (shows whether a full line fits the paper), then a sample bill with a QR. */
@@ -45,7 +46,7 @@ export function PrintSettingsPage(props: { repo: FloorRepo }) {
     return () => clearTimeout(t)
   }, [toast])
   // the printer itself stays: Khôi phục mặc định is about paper and text
-  const isDefault = JSON.stringify({ ...s, target: DEFAULT_PRINT.target }) === JSON.stringify(DEFAULT_PRINT)
+  const isDefault = JSON.stringify({ ...s, target: DEFAULT_PRINT.target, autoPrint: DEFAULT_PRINT.autoPrint }) === JSON.stringify(DEFAULT_PRINT)
   const testPrint = () => {
     setPrinting(true)
     printBlocks(blocks, 'In thử')
@@ -65,6 +66,14 @@ export function PrintSettingsPage(props: { repo: FloorRepo }) {
           <div className="print-settings-cols">
             <div>
               <PrinterConnect onError={onError} onInfo={onInfo} />
+
+              <Section title="Tự in">
+                <Switch checked={s.autoPrint} onChange={autoPrint => setPrintSettings({ autoPrint })} label="Tự in hoá đơn khi thu tiền xong" />
+                <span className="field-hint muted small">
+                  Bấm “Thu tiền” xong là hoá đơn in luôn, không phải bấm “In hoá đơn”. Hoá đơn của bàn ra máy in của khu, đơn khác ra máy in chọn ở trên. Chỉ áp dụng
+                  cho máy này: điện thoại, máy tính nào thu tiền thì bật trên máy đó.
+                </span>
+              </Section>
 
               <Section title="Giấy và chữ">
                 <fieldset className="pick-group">
@@ -111,7 +120,7 @@ export function PrintSettingsPage(props: { repo: FloorRepo }) {
               </Section>
 
               <div className="pay-settings-actions">
-                <button type="button" className="btn" disabled={isDefault} onClick={() => setPrintSettings({ ...DEFAULT_PRINT, target: s.target })}>
+                <button type="button" className="btn" disabled={isDefault} onClick={() => setPrintSettings({ ...DEFAULT_PRINT, target: s.target, autoPrint: s.autoPrint })}>
                   Khôi phục mặc định
                 </button>
                 <button type="button" className="btn btn-primary" disabled={printing} onClick={testPrint}>
@@ -120,6 +129,8 @@ export function PrintSettingsPage(props: { repo: FloorRepo }) {
               </div>
 
               <p className="muted small">Muốn đổi chữ hoặc cỡ chữ từng phần trên bill (tên quán, tiêu đề, lời cảm ơn…)? Vào <a href="#/cai-dat/mau-in">Cài đặt → Mẫu in</a>.</p>
+
+              <PrinterGuide />
 
               {s.target.kind === 'dialog' && (
               <Section title="Hộp thoại in của trình duyệt">

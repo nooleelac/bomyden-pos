@@ -62,6 +62,8 @@
 .manual-row { display: flex; gap: 8px; margin-top: 4px; }
 .manual-row input { flex: 1; min-width: 0; }
 .agent-add summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.agent-add.guide { border-top: 1px solid var(--line, rgba(127, 127, 127, 0.25)); }
+.agent-add.guide:first-of-type { border-top: 0; }
 .agent-code { display: grid; gap: 6px; margin-top: 6px; }
 .agent-code textarea { width: 100%; font-family: monospace; font-size: 12px; word-break: break-all; }
 .print-steps code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }

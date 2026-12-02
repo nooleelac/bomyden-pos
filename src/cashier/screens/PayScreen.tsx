@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { METHOD_LABEL, formatMoney, formatVnd, quickCash, settle, splitEven, type Discount, type PayMethod, type PayRow } from '../../lib/billing'
 import { newId } from '../../menu/repo'
 import { useAuth, type Approved } from '../../auth/context'
+import { roleCan } from '../../auth/permissions'
 import { needsManagerForDiscount, quoteBill } from '../../floor/engine'
 import { errText, go } from '../../floor/hooks'
 import { clock, isOpen, isUnfinished, orderTitle } from '../../floor/logic'
@@ -17,7 +18,8 @@ import type { BankAccount, BankTxn, FloorState, Order, Role } from '../../floor/
 import { orderCode, payMemo, prebillData, receiptGroups, vietQr } from '../bill'
 import { applyTransfers, isBankRef, looseTransfers, transfersFor } from '../transfers'
 import { DISCOUNT_REASONS, bankAccountFor, bankAccounts, enabledMethods } from '../config'
-import { areaPrinterFor, printBlocks } from '../print'
+import { areaPrinterFor, markJustPaid, printBlocks } from '../print'
+import { getRegister } from '../register'
 import { receiptBlocks } from '../receipt'
 import { MoneyInput, QrImage, ReceiptPreview } from './ui'
 import { usePrintSettings } from '../paper'
@@ -57,10 +59,12 @@ export function PayScreen(props: { floor: FloorState; repo: FloorRepo; role: Rol
   const [disc, setDisc] = useState<DiscountState | null>(null)
   const [dialog, setDialog] = useState<null | 'discount' | 'split' | 'prebill' | { qr: string }>(null)
   const [busy, setBusy] = useState(false)
-  const { paper } = usePrintSettings() // the pre-bill is laid out for this paper and text size
+  const { paper, autoPrint } = usePrintSettings() // the pre-bill is laid out for this paper and text size
   const fail = (e: unknown) => props.onError(errText(e))
-  // Cài đặt → Thanh toán: only the methods the shop takes
-  const methods = enabledMethods(floor.shop)
+  // Cài đặt → Thanh toán: only the methods the shop takes. Whoever keeps no drawer (phục vụ, bếp: no shift.manage)
+  // takes only transfers the bank reports (Pay2S): no cash, card or transfer confirmed by hand (payOrder refuses them).
+  const drawer = roleCan(role, 'shift.manage')
+  const methods = enabledMethods(floor.shop).filter(m => drawer || m === 'bank')
   const { requestApproval } = useAuth()
 
   const totals = useMemo(() => (order ? quoteBill(floor, order.id, disc?.d ?? null) : null), [floor, order, disc])
@@ -173,6 +177,7 @@ export function PayScreen(props: { floor: FloorState; repo: FloorRepo; role: Rol
         discountReason: disc?.reason,
         approval: approval?.token,
         payments,
+        register: getRegister(),
       })
       try {
         sessionStorage.removeItem(`bmd-pay-${order.id}`)
@@ -180,6 +185,7 @@ export function PayScreen(props: { floor: FloorState; repo: FloorRepo; role: Rol
         /* ignore */
       }
       props.onInfo(st.change ? `Đã thu. Thối lại ${formatVnd(st.change)}` : 'Đã thu đủ')
+      markJustPaid(billId)
       go(`thu-ngan/hd/${billId}`)
     } catch (e) {
       leaving.current = false
@@ -233,8 +239,15 @@ export function PayScreen(props: { floor: FloorState; repo: FloorRepo; role: Rol
             </div>
           </div>
 
+          {!drawer && (
+            <p className="warn-text">
+              {floor.bankFeed && methods.length
+                ? 'Bạn chỉ thu được chuyển khoản ngân hàng tự báo về (Pay2S). Khách trả tiền mặt hoặc thẻ: đưa khách sang thu ngân.'
+                : 'Bạn không giữ két: đưa khách sang thu ngân để thanh toán.'}
+            </p>
+          )}
           <div className="add-pay" role="group" aria-label="Thêm cách trả">
-            {methods.map(m => (
+            {(drawer || floor.bankFeed ? methods : []).map(m => (
               <button key={m} type="button" className="btn" onClick={() => addRow(m)}>
                 {METHOD_LABEL[m]}
               </button>
@@ -372,7 +385,7 @@ export function PayScreen(props: { floor: FloorState; repo: FloorRepo; role: Rol
         </button>
         <button type="button" className="btn btn-primary btn-grow" disabled={!st.canSettle || busy || lockedByOther} onClick={pay}>
           <span>{st.canSettle ? (st.change ? `Thối ${formatVnd(st.change)}` : 'Đủ tiền') : st.remaining ? `Còn ${formatVnd(st.remaining)}` : 'Chưa đủ điều kiện'}</span>
-          <b>Thu tiền &amp; in hoá đơn</b>
+          <b>{autoPrint ? 'Thu tiền & in hoá đơn' : 'Thu tiền'}</b>
         </button>
       </div>
 
@@ -402,7 +415,7 @@ export function PayScreen(props: { floor: FloorState; repo: FloorRepo; role: Rol
             })
             printBlocks(receiptBlocks(data), 'Phiếu chuyển khoản', areaPrinterFor(floor, order.id)).catch(fail)
           }}
-          onConfirm={bankId => (setRow(qrRow.id, { confirmed: true, bankId, ref: '' }), setDialog(null))}
+          onConfirm={drawer ? bankId => (setRow(qrRow.id, { confirmed: true, bankId, ref: '' }), setDialog(null)) : undefined}
           taken={new Set(rows.filter(r => r.id !== qrRow.id && isBankRef(r.ref)).map(r => r.ref!))}
           onTake={t => takeTransfer(qrRow.id, t)}
           onSimulate={
@@ -646,7 +659,8 @@ function QrSheet(props: {
   bankId?: string
   onClose: () => void
   onPrint: (bankId?: string) => void
-  onConfirm: (bankId?: string) => void
+  /** Xác nhận tay; none for whoever keeps no drawer (only the bank's own report counts). */
+  onConfirm?: (bankId?: string) => void
   /** Transfers other rows already took. */
   taken: ReadonlySet<string>
   onTake: (t: BankTxn) => void
@@ -663,7 +677,7 @@ function QrSheet(props: {
   const loose = looseTransfers(list, props.taken, new Date()).filter(t => !t.code || !openCodes.has(t.code))
   const confirmByHand = (id?: string) => {
     if (feed && !confirm('Ngân hàng chưa báo khoản này về. Chỉ xác nhận tay khi đã thấy tiền trong app ngân hàng của quán. Chủ quán sẽ được báo. Tiếp tục?')) return
-    props.onConfirm(id)
+    props.onConfirm?.(id)
   }
   // the default account until the cashier picks another (Cài đặt → Thanh toán lists them)
   const accounts = bankAccounts(shop)
@@ -680,10 +694,12 @@ function QrSheet(props: {
           <button type="button" className="btn" onClick={() => props.onPrint(bank?.id)} disabled={!payload}>
             🖨 In mã
           </button>
-          <button type="button" className={'btn btn-grow' + (feed ? '' : ' btn-primary')} onClick={() => confirmByHand(bank?.id)} disabled={!payload}>
-            <span>{formatVnd(props.amount)}</span>
-            <b>{feed ? 'Xác nhận tay' : 'Đã nhận tiền'}</b>
-          </button>
+          {props.onConfirm && (
+            <button type="button" className={'btn btn-grow' + (feed ? '' : ' btn-primary')} onClick={() => confirmByHand(bank?.id)} disabled={!payload}>
+              <span>{formatVnd(props.amount)}</span>
+              <b>{feed ? 'Xác nhận tay' : 'Đã nhận tiền'}</b>
+            </button>
+          )}
         </>
       }
     >

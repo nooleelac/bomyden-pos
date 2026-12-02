@@ -187,20 +187,43 @@ function header(shop: ShopProfile): Block[] {
   return out
 }
 
-/** Item name with its size, the modifiers under it with their price per portion, then qty × unit = amount. */
+/** Width of the quantity and amount columns: "SL" and up to 9.999.999 (wider amounts push the name column narrower). */
+const QTY_W = 3
+const amountW = (w: number) => (w >= 40 ? 10 : 9)
+
+/** Name column left, quantity and amount right-aligned in their columns. */
+function cells(name: string[], qty: string, amount: string, w: number): string[] {
+  const right = ' ' + nfc(qty).padStart(QTY_W) + ' ' + nfc(amount).padStart(amountW(w))
+  const nw = w - textWidth(right)
+  return name.map((l, i) => (i ? l : l + ' '.repeat(Math.max(0, nw - textWidth(l))) + right))
+}
+
+/** Below this many characters per line (very large item text on 58mm) the name has no room for columns. */
+const MIN_COLS = 20
+
+/** Column heads over the items: Tên món | SL | Thành tiền (none when the line is too narrow for columns). */
+export function itemHead(w = cols()): string[] {
+  return w < MIN_COLS ? [] : cells(['Tên món'], 'SL', amountW(w) >= 10 ? 'Thành tiền' : 'T.tiền', w)
+}
+
+/**
+ * One item in 3 columns: name (with its size) | quantity | amount. Options, removed components and add-ons go under the
+ * name with their price per portion, then the note and, for more than one portion, the price of one.
+ */
 export function itemLines(it: ReceiptItem, w = cols()): string[] {
   const title = it.name + (it.variant ? ` (${it.variant})` : '')
-  const amount = it.unitPrice * it.qty
-  if (!it.mods.length && !it.note && it.qty === 1) return row(title, formatMoney(amount), w)
-  const delta = it.mods.reduce((s, m) => s + m.unitDelta * m.qty, 0)
-  const out = delta !== 0 ? row(title, formatMoney(it.unitPrice - delta), w) : wrap(title, w, '  ')
+  const qty = String(it.qty)
+  const amount = formatMoney(it.unitPrice * it.qty)
+  if (w < MIN_COLS) return [...wrap(title, w, '  '), ...row(`${qty} x ${formatMoney(it.unitPrice)}`, amount, w)]
+  const nw =w - (1 + Math.max(QTY_W, qty.length) + 1 + Math.max(amountW(w), textWidth(amount)))
+  const out = cells(wrap(title, nw, '  '), qty, amount, w)
   for (const m of it.mods) {
     const label =
       m.kind === 'removal' ? `Không ${m.name.charAt(0).toLowerCase()}${m.name.slice(1)}` : m.kind === 'addon' ? `+ ${m.name}${m.qty > 1 ? ` x${m.qty}` : ''}` : m.name
-    out.push(...row('  ' + label, m.unitDelta ? signed(m.unitDelta * m.qty) : '', w, '    '))
+    out.push(...wrap(`  ${label}${m.unitDelta ? ` (${signed(m.unitDelta * m.qty)})` : ''}`, nw, '    '))
   }
-  if (it.note) out.push(...wrap(`  Ghi chú: ${it.note}`, w, '    '))
-  out.push(...row(`  ${it.qty} x ${formatMoney(it.unitPrice)}`, formatMoney(amount), w))
+  if (it.note) out.push(...wrap(`  Ghi chú: ${it.note}`, nw, '    '))
+  if (it.qty > 1) out.push(...wrap(`  Đơn giá ${formatMoney(it.unitPrice)}`, nw, '    '))
   return out
 }
 
@@ -235,6 +258,11 @@ export function receiptBlocks(d: ReceiptData): Block[] {
   t(rule())
 
   const iw = colsAt(tp.items.size)
+  const head = itemHead(iw)
+  if (head.length) {
+    part(head, { ...tp.items, bold: true })
+    part(['-'.repeat(iw)], tp.items)
+  }
   for (const g of d.groups) {
     if (g.label) part(wrap(`[${g.label}]`, iw), { ...tp.items, bold: true })
     for (const it of g.items) part(itemLines(it, iw), tp.items)

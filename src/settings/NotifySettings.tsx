@@ -13,7 +13,7 @@ import { play, unlockSound } from '../floor/sound'
 import type { FloorRepo } from '../floor/repo'
 import type { FloorState } from '../floor/types'
 import { Section, Switch } from '../menu/ui'
-import { disablePush, enablePush, pushState, testPush, type PushState } from '../push/push'
+import { claimPush, disablePush, enablePush, pushOwner, pushState, testPush, type PushState } from '../push/push'
 import { BankFeedSettings } from './BankFeedSettings'
 
 export function NotifySettings(props: { floor: FloorState; repo: FloorRepo; onError: (m: string) => void; onInfo: (m: string) => void }) {
@@ -23,7 +23,7 @@ export function NotifySettings(props: { floor: FloorState; repo: FloorRepo; onEr
   return (
     <>
       <h1>Thông báo</h1>
-      <PushSection cashier={cashier} alerts={alerts} onError={props.onError} onInfo={props.onInfo} />
+      <PushSection cashier={cashier} alerts={alerts} me={session.name} onError={props.onError} onInfo={props.onInfo} />
       {cashier && <AnnounceSection feedOn={!!props.floor.bankFeed} owner={session.role === 'owner'} />}
       {session.role === 'owner' && <BankFeedSettings repo={props.repo} onError={props.onError} onInfo={props.onInfo} />}
     </>
@@ -32,9 +32,14 @@ export function NotifySettings(props: { floor: FloorState; repo: FloorRepo; onEr
 
 const PUSH_TAG: Record<PushState, string> = { unsupported: 'Không hỗ trợ', 'need-install': 'Cần cài app', denied: 'Đang bị chặn', off: 'Đang tắt', on: 'Đang bật' }
 
-function PushSection(props: { cashier: boolean; alerts: boolean; onError: (m: string) => void; onInfo: (m: string) => void }) {
+function PushSection(props: { cashier: boolean; alerts: boolean; me: string; onError: (m: string) => void; onInfo: (m: string) => void }) {
   const [state, setState] = useState<PushState | null>(null)
   const [busy, setBusy] = useState(false)
+  // whose notifications this device keeps (0043): chủ quán / quản lý keep getting money notices whoever signs in
+  const [owner, setOwner] = useState<string | null>(null)
+  useEffect(() => {
+    if (state === 'on') pushOwner().then(setOwner, () => setOwner(null))
+  }, [state])
   useEffect(() => {
     pushState().then(setState, () => setState('unsupported'))
   }, [])
@@ -54,8 +59,10 @@ function PushSection(props: { cashier: boolean; alerts: boolean; onError: (m: st
     <Section title="Thông báo đẩy trên máy này" aside={state && <span className={'tag-default' + (state === 'on' ? '' : ' is-off')}>{PUSH_TAG[state]}</span>}>
       <p className="muted small">
         Hiện thông báo kèm tiếng “ting” của máy, kể cả khi đã tắt app hoặc khoá màn hình: mở bàn, gửi bếp, món xong, giục món, khách gọi…
-        {props.cashier && ' Thu ngân nhận thêm “🏦 Tiền về … · Bàn …” khi Pay2S báo chuyển khoản.'}
-        {props.alerts && ' Chủ quán và quản lý nhận thêm cảnh báo thất thoát (huỷ món, xác nhận chuyển khoản tay, két lệch…).'}
+        {props.alerts
+          ? ' Chủ quán và quản lý nhận thêm thông báo tiền (💵 thu tiền, 🏦 tiền về, mở và chốt ca) và cảnh báo thất thoát (huỷ món, xác nhận chuyển khoản tay, két lệch…).'
+          : ' Thông báo tiền (thu tiền, tiền về, chốt ca) chỉ gửi cho chủ quán và quản lý.'}
+        {props.cashier && !props.alerts && ' Tiền về vẫn được đọc to ở màn Thu ngân nếu bật Đọc to tiền về bên dưới.'}
       </p>
       {!state ? (
         <p className="muted">Đang kiểm tra…</p>
@@ -86,6 +93,17 @@ function PushSection(props: { cashier: boolean; alerts: boolean; onError: (m: st
           <button type="button" className="btn" disabled={busy} onClick={run(disablePush, 'Đã tắt thông báo trên máy này')}>
             Tắt thông báo
           </button>
+          {props.alerts && owner !== null && owner !== props.me && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={run(async () => (await claimPush(), setOwner(props.me)), 'Máy này luôn nhận thông báo tiền và chốt ca của bạn')}
+            >
+              📌 Luôn nhận thông báo của tôi trên máy này
+            </button>
+          )}
+          {props.alerts && owner === props.me && <p className="muted small">📌 Máy của {owner}: luôn nhận thông báo tiền, chốt ca và cảnh báo, kể cả khi người khác đăng nhập.</p>}
         </div>
       )}
     </Section>

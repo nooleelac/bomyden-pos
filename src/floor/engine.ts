@@ -171,14 +171,20 @@ export function addSharedOrder(s: FloorState, inp: SharedOrderInput, c: Ctx): { 
   return { state, orderId: o.id }
 }
 
+/** When today's business day began (ms): the shop's day start (giờ bắt đầu ngày, e.g. 06:00) in shop time, UTC+7. */
+export function businessDayStart(s: FloorState, now: Date): number {
+  const [h, m] = s.settings.businessDayStart.split(':').map(Number)
+  const OFFSET = 7 * 3600_000
+  const local = new Date(now.getTime() + OFFSET)
+  let start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, m) - OFFSET
+  if (now.getTime() < start) start -= 86400_000
+  return start
+}
+
 /** Đơn mang về: MV-01, MV-02 … restarting each business day. */
 export function openTakeaway(s: FloorState, inp: { customerName?: string; id?: string }, c: Ctx): { state: FloorState; orderId: string } {
   floorStaff(c)
-  const [h, m] = s.settings.businessDayStart.split(':').map(Number)
-  const OFFSET = 7 * 3600_000
-  const local = new Date(c.now.getTime() + OFFSET)
-  let start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, m) - OFFSET
-  if (c.now.getTime() < start) start -= 86400_000
+  const start = businessDayStart(s, c.now)
   const today = s.orders.filter(o => o.kind === 'takeaway' && new Date(o.openedAt).getTime() >= start)
   const no = Math.max(0, ...today.map(o => o.takeawayNo ?? 0)) + 1
   const o = blankOrder(c, { ...(inp.id ? { id: inp.id } : {}), kind: 'takeaway', takeawayNo: no, customerName: (inp.customerName ?? '').trim().slice(0, 40) })
@@ -820,6 +826,8 @@ export interface PayInput {
   register?: string
 }
 
+export const NOT_DRAWER = 'Tiền mặt, thẻ và chuyển khoản xác nhận tay: đưa khách sang thu ngân. Bạn chỉ thu được chuyển khoản ngân hàng tự báo về (Pay2S).'
+
 export function needsManagerForDiscount(role: Actor['role'], discount: number): boolean {
   return discount > 0 && !roleCan(role, 'pay.discount')
 }
@@ -833,7 +841,16 @@ export function needsManagerForDiscount(role: Actor['role'], discount: number): 
 export function payOrder(s: FloorState, orderId: string, inp: PayInput, c: Ctx): { state: FloorState; billId: string } {
   need(c, 'pay.collect')
   const o = editable(s, orderId, c)
-  const shift = openShiftOf(s.shifts, inp.register ?? DEFAULT_REGISTER) ?? fail('Chưa mở ca thu ngân: mở ca trước khi thu tiền')
+  // Két: cash belongs to whoever keeps a drawer (shift.manage). Others (phục vụ, bếp) take only transfers the bank
+  // reported (Pay2S): no cash goes into their pocket, and the bill joins the earliest open shift if this device's
+  // drawer has none.
+  const p2sOnly = inp.payments.length > 0 && inp.payments.every(p => p.method === 'bank' && (p.ref ?? '').trim().startsWith('p2s:'))
+  if (!can(c, 'shift.manage') && !p2sOnly) fail(NOT_DRAWER)
+  const register = inp.register ?? DEFAULT_REGISTER
+  const anyOpen = () => [...s.shifts].filter(x => !x.closedAt).sort((a, b) => a.openedAt.localeCompare(b.openedAt))[0] ?? null
+  const shift = openShiftOf(s.shifts, register) ?? (p2sOnly ? anyOpen() : null) ?? fail(`Chưa mở ca két ${register}: mở ca trước khi thu tiền`)
+  // one shift per working day: a drawer never counted since yesterday hides any shortfall
+  if (new Date(shift.openedAt).getTime() < businessDayStart(s, c.now)) fail(`Ca két ${shift.register} mở từ hôm trước chưa chốt: chốt ca rồi mở ca mới trước khi thu tiền`)
   if (!s.lines.some(l => l.orderId === o.id && l.status !== 'void')) fail('Đơn chưa có món')
   const bill = quoteBill(s, o.id, inp.discount ?? null)
   const reason = (inp.discountReason ?? '').trim()

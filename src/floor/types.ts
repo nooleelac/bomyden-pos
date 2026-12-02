@@ -458,6 +458,15 @@ export interface BillHistory {
   lines: SoldLine[]
   /** Who the delivered bills went to (0027). */
   online?: OnlineOrder[]
+  /** Where each bill's order sat (dine-in table or takeaway), for Doanh thu theo khu; missing = read from tableLabel. */
+  places?: BillPlace[]
+}
+
+/** The order of a settled bill: takeaway, or its primary table (the area comes from the table). */
+export interface BillPlace {
+  orderId: string
+  kind: OrderKind
+  tableId: string | null
 }
 
 /** Ca thu ngân: one open shift per register; cash needs an open shift. */

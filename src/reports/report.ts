@@ -2,7 +2,7 @@
 // before the shop's day start (06:00) counts for the day before, like the takeaway numbers and "Hết hôm nay".
 
 import type { PayMethod } from '../lib/billing'
-import type { Bill, BillHistory } from '../floor/types'
+import type { Area, Bill, BillHistory, Table } from '../floor/types'
 import { bankTotals, type BankRow } from '../cashier/shift'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -122,6 +122,60 @@ export interface Revenue {
   byCashier: { name: string; bills: number; sales: number }[]
   /** Dishes by name and size, most money first. */
   items: ItemRow[]
+}
+
+export interface AreaRow {
+  /** Area id, or '_takeaway', '_delivery', '_other'. */
+  key: string
+  name: string
+  bills: number
+  sales: number
+}
+
+/** The shop's areas and tables, to place each bill (FloorState has them). */
+export interface FloorPlan {
+  areas: Area[]
+  tables: Table[]
+}
+
+/**
+ * Doanh thu theo khu: each bill goes to the area of its order's primary table. Takeaway → Mang về, web delivery → Giao hàng.
+ * Bills with no order link (older history, sample data) are placed by tableLabel ("12", "12-B", "MV-03").
+ * Every active area is listed, empty ones too, so a quiet area shows; most money first.
+ */
+export function revenueByArea(h: BillHistory, plan: FloorPlan): AreaRow[] {
+  const places = new Map((h.places ?? []).map(p => [p.orderId, p]))
+  const delivered = new Set((h.online ?? []).map(o => o.orderId).filter(Boolean))
+  const tableById = new Map(plan.tables.map(t => [t.id, t]))
+  const tableByName = new Map<string, Table>()
+  for (const t of plan.tables) if (!tableByName.has(t.name.trim().toLowerCase()) || t.active) tableByName.set(t.name.trim().toLowerCase(), t)
+  const areaById = new Map(plan.areas.map(a => [a.id, a]))
+  const rows = new Map<string, AreaRow>()
+  for (const a of [...plan.areas].sort((x, y) => x.sort - y.sort)) if (a.active) rows.set(a.id, { key: a.id, name: a.name, bills: 0, sales: 0 })
+  const add = (key: string, name: string, b: Bill) => {
+    const r = rows.get(key) ?? { key, name, bills: 0, sales: 0 }
+    r.bills++
+    r.sales += b.total
+    rows.set(key, r)
+  }
+
+  for (const b of h.bills) {
+    const p = places.get(b.orderId)
+    if (delivered.has(b.orderId)) {
+      add('_delivery', 'Giao hàng', b)
+      continue
+    }
+    if (p ? p.kind === 'takeaway' : /^MV-\d+/i.test(b.tableLabel)) {
+      add('_takeaway', 'Mang về', b)
+      continue
+    }
+    const label = b.tableLabel.trim().toLowerCase()
+    const table = (p?.tableId && tableById.get(p.tableId)) || tableByName.get(label) || tableByName.get(label.replace(/-[a-z]$/, ''))
+    const area = table && areaById.get(table.areaId)
+    if (area) add(area.id, area.name, b)
+    else add('_other', 'Khác', b)
+  }
+  return [...rows.values()].sort((a, b) => b.sales - a.sales)
 }
 
 export function revenue(h: BillHistory, fromDay: string, toDay: string, dayStart = '06:00'): Revenue {

@@ -1,14 +1,16 @@
 // #/thu-ngan/hd/<billId>: the receipt of a paid bill as it prints. The first print is the original; every later
 // one carries "IN LẠI – lần n" with time and who printed it, so a reprint can never be used to collect twice.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { METHOD_LABEL, formatVnd } from '../../lib/billing'
 import { errText, go } from '../../floor/hooks'
 import type { FloorRepo } from '../../floor/repo'
 import { DeliveryCard } from '../../floor/screens/DeliveryCard'
 import type { FloorState } from '../../floor/types'
-import { billData, receiptTableTitle } from '../bill'
-import { areaPrinterFor, printBlocks } from '../print'
+import { useAuth } from '../../auth/context'
+import { roleCan } from '../../auth/permissions'
+import { RECENT_BILL_MIN, billData, billVisible, receiptTableTitle } from '../bill'
+import { areaPrinterFor, printBlocks, takeJustPaid } from '../print'
 import { receiptBlocks } from '../receipt'
 import { ReceiptPreview } from './ui'
 import { usePrintSettings } from '../paper'
@@ -18,13 +20,27 @@ export function BillPage(props: { floor: FloorState; repo: FloorRepo; billId: st
   const bill = floor.bills.find(b => b.id === props.billId)
   const [busy, setBusy] = useState(false)
   const printCfg = usePrintSettings()
+  const history = roleCan(useAuth().session.role, 'audit.view')
   // preview what the next print looks like
   const blocks = useMemo(
     () => (bill ? receiptBlocks(billData(floor, bill, { count: bill.printCount + 1, at: new Date().toISOString(), by: props.me })) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- laid out for the paper and text size
     [floor, bill, props.me, printCfg],
   )
+  // Tự in: the new bill may reach this device's state a moment after the page opens, so wait for it
+  const autoRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!bill || !takeJustPaid(bill.id)) return
+    if (printCfg.autoPrint && !bill.printCount) autoRef.current()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when this bill shows up
+  }, [bill?.id])
   if (!bill) return <p className="empty">Không tìm thấy hoá đơn. <a href="#/thu-ngan">Về thu ngân</a></p>
+  if (!billVisible(history, bill.paidAt, new Date()))
+    return (
+      <p className="empty">
+        Hoá đơn đã thu quá {RECENT_BILL_MIN} phút: chỉ chủ quán, quản lý xem và in lại được. <a href="#/thu-ngan">Về thu ngân</a>
+      </p>
+    )
   const change = bill.payments.reduce((s, p) => s + (p.tendered && p.tendered > p.amount ? p.tendered - p.amount : 0), 0)
   const hasLines = floor.lines.some(l => l.orderId === bill.orderId)
   const delivery = floor.onlineOrders?.find(r => r.orderId === bill.orderId)
@@ -40,6 +56,7 @@ export function BillPage(props: { floor: FloorState; repo: FloorRepo; billId: st
       setBusy(false)
     }
   }
+  autoRef.current = () => void print()
 
   return (
     <main className="cashier-main bill-page">

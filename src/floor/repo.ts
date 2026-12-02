@@ -9,7 +9,7 @@ import type { Menu } from '../menu/types'
 import { newId } from '../menu/repo'
 import * as E from './engine'
 import { seedFloor } from './seed'
-import type { Actor, Area, BankFeedStatus, BillHistory, CallChips, GuestGeoSettings, FloorState, LineStatus, PaymentSettings, ReceiptSettings, SendLineInput, Table } from './types'
+import type { Actor, Area, BankFeedStatus, BillHistory, CallChips, GuestGeoSettings, FloorState, LineStatus, PaymentSettings, ReceiptSettings, SendLineInput, Shift, Table } from './types'
 
 export interface FloorRepo {
   readonly source: 'sample' | 'supabase'
@@ -55,6 +55,8 @@ export interface FloorRepo {
   closeShift(inp: { shiftId: string; countedDetail: Record<string, number>; note?: string }): Promise<void>
   /** Bills paid from `from` (inclusive) to `to` (exclusive), ISO times, oldest first, with their dishes. */
   billHistory(from: string, to: string): Promise<BillHistory>
+  /** Báo cáo chốt ca: shifts opened in [from, to), oldest first. */
+  shiftHistory(from: string, to: string): Promise<Shift[]>
   saveArea(a: Area): Promise<void>
   saveTable(t: Table): Promise<void>
   /** Cài đặt → Thanh toán (settings.edit): payment methods, bank account, VAT rate, VAT on receipts. */
@@ -240,6 +242,9 @@ export function createMemoryFloorRepo(opts: MemoryFloorOptions): FloorRepo {
       return r.shiftId
     },
     closeShift: inp => run((s, c) => E.closeShift(s, inp, c)),
+    async shiftHistory(from, to) {
+      return structuredClone(state.shifts.filter(x => x.openedAt >= from && x.openedAt < to).sort((a, b) => a.openedAt.localeCompare(b.openedAt)))
+    },
     async billHistory(from, to) {
       const old = opts.history?.() ?? { bills: [], lines: [] }
       const bills = [...old.bills.filter(b => !deleted.has(b.orderId)), ...state.bills].filter(b => b.paidAt >= from && b.paidAt < to).sort((a, b) => a.paidAt.localeCompare(b.paidAt))
@@ -248,7 +253,8 @@ export function createMemoryFloorRepo(opts: MemoryFloorOptions): FloorRepo {
         .filter(l => l.status !== 'void' && ids.has(l.orderId))
         .map(l => ({ orderId: l.orderId, name: l.name, variantName: l.variantName, qty: l.qty, amount: l.price * l.qty }))
       const online = (state.onlineOrders ?? []).filter(r => r.orderId && ids.has(r.orderId))
-      return structuredClone({ bills, lines: [...old.lines.filter(l => ids.has(l.orderId)), ...own], online })
+      const places = state.orders.filter(o => ids.has(o.id)).map(o => ({ orderId: o.id, kind: o.kind, tableId: o.tableId }))
+      return structuredClone({ bills, lines: [...old.lines.filter(l => ids.has(l.orderId)), ...own], online, places })
     },
     saveArea: a => run((s, c) => E.saveArea(s, a, c)),
     saveTable: t => run((s, c) => E.saveTable(s, t, c)),

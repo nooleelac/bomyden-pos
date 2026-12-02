@@ -7,7 +7,7 @@ import { useAuth } from '../auth/context'
 import { roleCan } from '../auth/permissions'
 import { setPrintSettings, usePrintSettings, type PrintTarget } from '../cashier/paper'
 import { bluetoothSupported, forgetBluetooth, pickBluetoothPrinter } from '../cashier/printers/bluetooth'
-import { createAgent, deleteAgent, listAgents, networkPrintingAvailable, rescanAgent, type PrintAgent } from '../cashier/printers/network'
+import { createAgent, deleteAgent, isUsbHost, listAgents, networkPrintingAvailable, rescanAgent, type PrintAgent } from '../cashier/printers/network'
 import { errText } from '../floor/hooks'
 import { Section } from '../menu/ui'
 
@@ -198,9 +198,7 @@ function NetworkPanel(props: { onError: (m: string) => void; onInfo: (m: string)
                   <div key={`${p.host}:${p.port}`} className={'printer-row' + (on ? ' is-on' : '')}>
                     <span>
                       <b>🖨 {p.name || p.host}</b>
-                      <span className="muted small block">
-                        {p.host}:{p.port}
-                      </span>
+                      <span className="muted small block">{isUsbHost(p.host) ? `Cắm USB vào máy chạy cầu nối "${a.name}"` : `${p.host}:${p.port}`}</span>
                     </span>
                     <button type="button" className={'btn btn-small' + (on ? '' : ' btn-primary')} disabled={on} onClick={() => choose(a, p.host, p.port, p.name || p.host)}>
                       {on ? '✓ Đang dùng' : 'Dùng máy in này'}
@@ -209,7 +207,7 @@ function NetworkPanel(props: { onError: (m: string) => void; onInfo: (m: string)
                 )
               })
             ) : (
-              <p className="muted small">{a.online ? 'Chưa thấy máy in nào trong mạng (cổng 9100). Kiểm tra máy in đã bật và cùng WiFi, rồi bấm Dò lại.' : 'Bật máy tính chạy cầu nối để thấy máy in.'}</p>
+              <p className="muted small">{a.online ? 'Chưa thấy máy in nào trong mạng (cổng 9100) hay cắm USB. Kiểm tra máy in đã bật và cùng WiFi (máy in USB: đã cài driver trên máy tính chạy cầu nối), rồi bấm Dò lại.' : 'Bật máy tính chạy cầu nối để thấy máy in.'}</p>
             )}
             <div className="manual-row">
               <input
@@ -231,7 +229,8 @@ function NetworkPanel(props: { onError: (m: string) => void; onInfo: (m: string)
           <summary>➕ Thêm app cầu nối (máy tính ở quán)</summary>
           <ol className="print-steps">
             <li>
-              Chọn một máy tính Windows ở quán, luôn bật và cùng mạng WiFi/LAN với máy in. Cài <b>Node.js</b> bản LTS từ{' '}
+              Chọn một máy tính Windows ở quán, luôn bật và cùng mạng WiFi/LAN với máy in (hoặc có máy in cắm USB, đã cài driver). Cài <b>Node.js</b> bản LTS
+              từ{' '}
               <a href="https://nodejs.org" target="_blank" rel="noreferrer">
                 nodejs.org
               </a>
@@ -242,7 +241,7 @@ function NetworkPanel(props: { onError: (m: string) => void; onInfo: (m: string)
               <a href="/cau-noi-may-in.mjs" download>
                 cau-noi-may-in.mjs
               </a>{' '}
-              vào một thư mục, ví dụ <code>C:\BoMyDen</code>.
+              vào một thư mục, ví dụ <code>C:\BoMyDen</code> (không để ngay ổ <code>C:\</code>: Windows không cho ghi, báo lỗi EPERM).
             </li>
             <li>
               Tạo mã kết nối:
@@ -263,7 +262,8 @@ function NetworkPanel(props: { onError: (m: string) => void; onInfo: (m: string)
               )}
             </li>
             <li>
-              Mở <b>Command Prompt</b> trong thư mục đó, chạy <code>node cau-noi-may-in.mjs --tu-chay</code> rồi dán mã. Cầu nối sẽ tự dò máy in và tự chạy mỗi khi bật máy.
+              Mở <b>PowerShell</b>, chạy <code>cd C:\BoMyDen</code> rồi <code>node cau-noi-may-in.mjs --tu-chay</code> và dán mã. Cầu nối sẽ tự dò máy in (mạng và
+              USB) và tự chạy mỗi khi bật máy. Đã có cầu nối cũ: tải lại file này để có in USB, rồi chạy lại.
             </li>
           </ol>
         </details>

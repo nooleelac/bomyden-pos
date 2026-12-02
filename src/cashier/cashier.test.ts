@@ -7,9 +7,10 @@ import { sampleEvening, seedFloor } from '../floor/seed'
 import { tableState } from '../floor/logic'
 import type { Actor, FloorState, SendLineInput } from '../floor/types'
 import { billData, orderCode, payMemo, prebillData, receiptTableTitle, vietQr } from './bill'
-import { colsAt, cols, blocksText, center, itemLines, receiptBlocks, row, shiftReportBlocks, textWidth, wrap, type Block, type ReceiptData } from './receipt'
+import { colsAt, cols, blocksText, center, itemHead, itemLines, receiptBlocks, row, shiftReportBlocks, textWidth, wrap, type Block, type ReceiptData } from './receipt'
 import { bankRowLabel, countedTotal, shiftSummary } from './shift'
 import { SAMPLE_SHOP, bankAccountFor, bankAccounts } from './config'
+import { DEFAULT_PERMS, setPermMatrix } from '../auth/permissions'
 import { receiptHtml } from './print'
 import { DEFAULT_PRINT, setPrintSettings } from './paper'
 import { DEFAULT_TEMPLATE, receiptTemplate } from './template'
@@ -178,6 +179,37 @@ describe('thanh toán (sample engine, same rules as pay_order)', () => {
     expect(() => E.setBankFeed(s, true, cashier)).toThrow('Chỉ chủ quán')
   })
 
+  it('két: phục vụ may take only Pay2S transfers, which join the open shift; cash stays with whoever keeps a drawer', () => {
+    setPermMatrix({ ...DEFAULT_PERMS, waiter: [...DEFAULT_PERMS.waiter, 'pay.collect'] })
+    try {
+      const t = table9()
+      const w = at(10)
+      let s = E.openShift(t.s, { openingFloat: 0, register: 'Ngoài trời' }, cashier).state
+      expect(() => E.payOrder(s, t.id, { payments: [{ method: 'cash', amount: 296000 }] }, w)).toThrow('đưa khách sang thu ngân')
+      expect(() => E.payOrder(s, t.id, { payments: [{ method: 'bank', amount: 296000 }] }, w)).toThrow('đưa khách sang thu ngân')
+      s = E.receiveTransfer(s, { amount: 296000, content: `IBFT ${payMemo(s, s.orders.find(o => o.id === t.id)!)}` }, cashier)
+      const r = E.payOrder(s, t.id, { payments: [{ method: 'bank', amount: 296000, ref: s.transfers![0].id }] }, w)
+      expect(r.state.bills.find(b => b.id === r.billId)!.shiftId).toBe(s.shifts.find(x => x.register === 'Ngoài trời')!.id)
+    } finally {
+      setPermMatrix(DEFAULT_PERMS)
+    }
+  })
+
+  it('két: two drawers each with its own shift; a shift left open since yesterday takes no more money', () => {
+    const t = table9()
+    let s = E.openShift(t.s, { openingFloat: 1000000, register: 'Trong nhà' }, cashier).state
+    s = E.openShift(s, { openingFloat: 500000, register: 'Ngoài trời' }, cashier).state
+    expect(() => E.payOrder(s, t.id, { payments: [{ method: 'cash', amount: 296000 }], register: 'Quầy 1' }, cashier)).toThrow('Chưa mở ca két Quầy 1')
+    const r = E.payOrder(s, t.id, { payments: [{ method: 'cash', amount: 296000 }], register: 'Ngoài trời' }, cashier)
+    const out = r.state.shifts.find(x => x.register === 'Ngoài trời')!
+    expect(shiftSummary(out, r.state.bills).expectedCash).toBe(796000)
+    expect(shiftSummary(r.state.shifts.find(x => x.register === 'Trong nhà')!, r.state.bills).expectedCash).toBe(1000000)
+
+    const t2 = table9()
+    const yesterday = E.openShift(t2.s, { openingFloat: 0, register: 'Trong nhà' }, at(-24 * 60, 'cashier')).state
+    expect(() => E.payOrder(yesterday, t2.id, { payments: [{ method: 'cash', amount: 296000 }], register: 'Trong nhà' }, cashier)).toThrow('mở từ hôm trước chưa chốt')
+  })
+
   it('refuses short, over and non-cash overpayment', () => {
     const t = table9()
     const id = t.id
@@ -321,13 +353,15 @@ describe('receipt line layout (48 characters)', () => {
       ],
     })
     expect(out).toEqual([
-      'Steak bò nướng (300g)' + ' '.repeat(48 - 21 - 7) + '279.000',
+      'Steak bò nướng (300g)' + ' '.repeat(48 - 21 - 15) + ' ' + '  2' + ' ' + '   568.000',
       '  Medium',
-      '  Không trứng ốp la' + ' '.repeat(48 - 19 - 6) + '-3.000',
-      '  + Thêm trứng' + ' '.repeat(48 - 14 - 6) + '+8.000',
-      '  2 x 284.000' + ' '.repeat(48 - 13 - 7) + '568.000',
+      '  Không trứng ốp la (-3.000)',
+      '  + Thêm trứng (+8.000)',
+      '  Đơn giá 284.000',
     ])
-    expect(itemLines({ name: 'Coca-Cola', variant: '', qty: 1, unitPrice: 20000, mods: [] })).toEqual(['Coca-Cola' + ' '.repeat(48 - 9 - 6) + '20.000'])
+    expect(itemLines({ name: 'Coca-Cola', variant: '', qty: 1, unitPrice: 20000, mods: [] })).toEqual(['Coca-Cola' + ' '.repeat(48 - 9 - 15) + ' ' + '  1' + ' ' + '    20.000'])
+    expect(itemHead()).toEqual(['Tên món' + ' '.repeat(48 - 7 - 15) + ' ' + ' SL' + ' ' + 'Thành tiền'])
+    for (const l of [...out, ...itemHead()]) expect(textWidth(l)).toBeLessThanOrEqual(48)
   })
 
   const shop = { ...SAMPLE_SHOP, address: '12 Đường Mẫu, Quận 1, TP. Hồ Chí Minh', phone: '0900 000 000' }
@@ -556,5 +590,15 @@ describe('cài đặt thanh toán trên hoá đơn', () => {
     expect(txt).toContain('MB Bank · 9999888877')
     expect(txt).toContain('TRAN THI B')
     expect(blocksText(receiptBlocks({ ...data, qr: { payload: 'P', amount: 1000, memo: 'X' } }))).toContain('Vietcombank · 0000000000')
+  })
+})
+
+describe('bill history', () => {
+  it('shows staff only the bills of the last 15 minutes; owners and managers everything', async () => {
+    const { billVisible } = await import('./bill')
+    const now = new Date('2026-12-01T10:00:00Z')
+    expect(billVisible(false, '2026-12-01T09:50:00Z', now)).toBe(true)
+    expect(billVisible(false, '2026-12-01T09:40:00Z', now)).toBe(false)
+    expect(billVisible(true, '2026-11-01T09:40:00Z', now)).toBe(true)
   })
 })

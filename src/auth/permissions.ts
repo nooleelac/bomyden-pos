@@ -48,7 +48,7 @@ export const PERM_GROUPS: { title: string; perms: PermInfo[] }[] = [
   {
     title: 'Thu ngân',
     perms: [
-      { id: 'pay.collect', label: 'Thu tiền, in hoá đơn', hint: 'Màn Thu ngân, Quản lý hoá đơn' },
+      { id: 'pay.collect', label: 'Thu tiền, in hoá đơn', hint: 'Màn Thu ngân; in lại hoá đơn vừa thu trong 15 phút' },
       { id: 'pay.discount', label: 'Giảm giá không cần duyệt', hint: 'Và duyệt giảm giá bằng PIN cho người khác' },
       { id: 'shift.manage', label: 'Mở ca, chốt ca', hint: 'Đếm tiền, báo cáo ca' },
     ],
@@ -74,7 +74,7 @@ export const PERM_GROUPS: { title: string; perms: PermInfo[] }[] = [
     perms: [
       { id: 'staff.manage', label: 'Quản lý nhân viên', hint: 'Thêm, sửa, đặt lại PIN phục vụ, thu ngân, bếp' },
       { id: 'devices.manage', label: 'Thêm và khoá máy', hint: '' },
-      { id: 'audit.view', label: 'Xem nhật ký', hint: 'Và Quản lý doanh thu' },
+      { id: 'audit.view', label: 'Xem nhật ký', hint: 'Và Quản lý hoá đơn, Quản lý doanh thu' },
       { id: 'settings.edit', label: 'Cài đặt đăng nhập và quán', hint: 'Tự đăng xuất, khoá PIN, mã duyệt' },
       {
         id: 'admin.delete',

@@ -77,3 +77,22 @@ export async function disablePush(): Promise<PushState> {
 export async function testPush() {
   await rpc('push_test')
 }
+
+async function currentEndpoint(): Promise<string | null> {
+  const reg = await navigator.serviceWorker.getRegistration()
+  return (await reg?.pushManager.getSubscription())?.endpoint ?? null
+}
+
+/** Whose notifications this device keeps (who turned them on, or pressed "Luôn nhận…"); '' when nobody. */
+export async function pushOwner(): Promise<string> {
+  if (!db) return ''
+  const ep = await currentEndpoint()
+  return ep ? String((await rpc('push_owner', { p_endpoint: ep })) ?? '') : ''
+}
+
+/** This device's notifications belong to the signed-in person (0043): chủ quán / quản lý get money notices whoever uses it. */
+export async function claimPush(): Promise<void> {
+  const ep = await currentEndpoint()
+  if (!ep) throw new Error('Máy này chưa bật thông báo: bấm Bật thông báo trước')
+  await rpc('push_claim', { p_endpoint: ep })
+}

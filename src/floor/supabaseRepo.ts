@@ -15,7 +15,7 @@ import { liveTables } from '../lib/live'
 import { DEFAULT_SHIP, type ShipRules } from '../lib/ship'
 import * as E from './engine'
 import type { FloorRepo } from './repo'
-import type { Actor, BankAccount, BankFeedStatus, BankTxn, Bill, CallChips, FloorState, GuestRequest, GuestRequestStatus, OnlineOrder, OnlineStatus, SendLineInput, Line, LineMod, LineStatus, Notice, Order, Role, Shift, SidePart, SoldLine } from './types'
+import type { Actor, BankAccount, BankFeedStatus, BankTxn, Bill, BillPlace, CallChips, FloorState, GuestRequest, GuestRequestStatus, OnlineOrder, OnlineStatus, SendLineInput, Line, LineMod, LineStatus, Notice, Order, Role, Shift, SidePart, SoldLine } from './types'
 
 type Row = Record<string, unknown>
 type Res<T> = PromiseLike<{ data: T | null; error: { message: string } | null }>
@@ -348,6 +348,18 @@ export function createSupabaseFloorRepo(db: SupabaseClient, opts: SupabaseFloorO
     closeShift: inp => call('close_shift', { p_shift: inp.shiftId, p_detail: inp.countedDetail, p_note: inp.note ?? '' }),
     // Read policies decide who sees money (bills, payments: pay.collect or shift.manage, 0009). Pages of 1000 rows
     // (the API's cap); dishes by 200 orders per request so the URL stays short.
+    async shiftHistory(from, to) {
+      const raw = await rows(db.from('shifts').select('*').gte('opened_at', from).lt('opened_at', to).order('opened_at'))
+      const staff = await rows(db.from('staff').select('id, name'))
+      const names = new Map(staff.map(x => [x.id, s(x.name)]))
+      const who = (v: unknown) => names.get(s(v)) ?? ''
+      return raw.map((x): Shift => ({
+        id: s(x.id), register: s(x.register), openedBy: who(x.opened_by), openedAt: s(x.opened_at), openingFloat: n(x.opening_float),
+        closedAt: sn(x.closed_at), closedBy: x.closed_by ? who(x.closed_by) : null, countedCash: nn(x.counted_cash),
+        countedDetail: Object.fromEntries(Object.entries((x.counted_detail as Record<string, unknown> | null) ?? {}).map(([k, v]) => [k, n(v)])),
+        expectedCash: nn(x.expected_cash), note: s(x.note),
+      }))
+    },
     async billHistory(from, to) {
       const raw: Row[] = []
       for (let at = 0; ; at += 1000) {
@@ -369,7 +381,12 @@ export function createSupabaseFloorRepo(db: SupabaseClient, opts: SupabaseFloorO
         const part = await rows(db.from('order_items').select('order_id, name, variant_name, qty, price').in('order_id', orderIds.slice(i, i + 200)).neq('status', 'void'))
         lines.push(...part.map(l => ({ orderId: s(l.order_id), name: s(l.name), variantName: s(l.variant_name), qty: n(l.qty), amount: n(l.price) * n(l.qty) })))
       }
-      return { bills, lines, online }
+      const places: BillPlace[] = []
+      for (let i = 0; i < orderIds.length; i += 200) {
+        const part = await rows(db.from('orders').select('id, kind, table_id').in('id', orderIds.slice(i, i + 200)))
+        places.push(...part.map((o): BillPlace => ({ orderId: s(o.id), kind: o.kind === 'takeaway' ? 'takeaway' : 'dine_in', tableId: sn(o.table_id) })))
+      }
+      return { bills, lines, online, places }
     },
     saveArea: a =>
       act(() => {

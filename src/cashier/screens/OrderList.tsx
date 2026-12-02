@@ -4,22 +4,27 @@
 import { useAuth } from '../../auth/context'
 import { roleCan } from '../../auth/permissions'
 import { formatVnd } from '../../lib/billing'
-import { DEFAULT_REGISTER, quoteBill } from '../../floor/engine'
+import { quoteBill } from '../../floor/engine'
 import { clock, formatDuration, isOpen, orderTitle } from '../../floor/logic'
 import type { FloorState } from '../../floor/types'
-import { billSummary } from '../bill'
+import { RECENT_BILL_MIN, billSummary, billVisible } from '../bill'
+import { useRegister } from '../register'
 import { openShiftOf, shiftSummary } from '../shift'
 
 export function OrderList(props: { floor: FloorState; now: Date; announce?: boolean }) {
   const { floor, now } = props
-  const shift = openShiftOf(floor.shifts, DEFAULT_REGISTER)
+  const register = useRegister()
+  const shift = openShiftOf(floor.shifts, register)
   const open = floor.orders
     .filter(o => isOpen(o) && floor.lines.some(l => l.orderId === o.id && l.status !== 'void'))
     .map(o => ({ o, total: quoteBill(floor, o.id).total }))
     .sort((a, b) => Number(!!b.o.payingAt) - Number(!!a.o.payingAt) || Number(!!b.o.billRequestedAt) - Number(!!a.o.billRequestedAt) || a.o.openedAt.localeCompare(b.o.openedAt))
-  const bills = [...floor.bills].sort((a, b) => b.paidAt.localeCompare(a.paidAt)).slice(0, 30)
+  // đếm két kín: the cashier does not see the expected cash; nor the bill history, only the bills just taken
+  const role = useAuth().session.role
+  const blind = !roleCan(role, 'audit.view')
+  const drawer = roleCan(role, 'shift.manage')
+  const bills = floor.bills.filter(b => billVisible(!blind, b.paidAt, now)).sort((a, b) => b.paidAt.localeCompare(a.paidAt)).slice(0, 30)
   const sum = shift ? shiftSummary(shift, floor.bills) : null
-  const blind = !roleCan(useAuth().session.role, 'audit.view') // đếm két kín: the cashier does not see the expected cash
 
   return (
     <main className="cashier-main">
@@ -42,15 +47,17 @@ export function OrderList(props: { floor: FloorState; now: Date; announce?: bool
               Chốt ca
             </a>
           </>
-        ) : (
+        ) : drawer ? (
           <>
             <span>
-              <b>Chưa mở ca.</b> Mở ca và nhập tiền đầu ca trước khi thu tiền.
+              <b>Chưa mở ca két {register}.</b> Mở ca và nhập tiền đầu ca trước khi thu tiền.
             </span>
             <a className="btn btn-small btn-primary" href="#/ca">
               Mở ca
             </a>
           </>
+        ) : (
+          <span>Bạn không giữ két: chỉ thu được chuyển khoản ngân hàng tự báo về (Pay2S). Khách trả tiền mặt, thẻ: đưa sang thu ngân.</span>
         )}
       </section>
 
@@ -95,10 +102,10 @@ export function OrderList(props: { floor: FloorState; now: Date; announce?: bool
 
         <section className="card">
           <div className="card-head">
-            <h2>Hoá đơn đã thu</h2>
+            <h2>{blind ? `Vừa thu (${RECENT_BILL_MIN} phút)` : 'Hoá đơn đã thu'}</h2>
             <span className="muted small">bấm để xem / in lại</span>
           </div>
-          {!bills.length && <p className="empty">Chưa có hoá đơn.</p>}
+          {!bills.length && <p className="empty">{blind ? `Không có hoá đơn nào thu trong ${RECENT_BILL_MIN} phút qua.` : 'Chưa có hoá đơn.'}</p>}
           <ul className="pay-list">
             {bills.map(b => (
               <li key={b.id}>

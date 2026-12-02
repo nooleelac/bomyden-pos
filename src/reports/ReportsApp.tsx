@@ -3,6 +3,7 @@
 //   #/hoa-don/<billId> one bill: dishes, discount, VAT, payments, prints (reprint stays on Thu ngân)
 //   #/doanh-thu        revenue of a date range against the range before: per day, per hour, per payment method,
 //                      dishes, cashiers, CSV
+//   #/bao-cao-ca       báo cáo chốt ca: every drawer's shifts, counted vs expected (ShiftReports); /<id> one report
 //   #/kiem-soat        kiểm soát thất thoát: huỷ món, giảm giá, in lại, két lệch, xoá from the audit log (ControlPage)
 // Bills come from FloorRepo.billHistory (the floor state only keeps the last hours).
 
@@ -33,12 +34,15 @@ import {
   methodsOf,
   presetDays,
   revenue,
+  revenueByArea,
   shortVnd,
   weekday,
+  type AreaRow,
   type Preset,
   type Revenue,
 } from './report'
 import { ControlPage } from './ControlPage'
+import { ShiftReportsPage } from './ShiftReports'
 
 const METHODS: PayMethod[] = ['cash', 'bank', 'card']
 const METHOD_SHORT: Record<PayMethod, string> = { cash: 'TM', bank: 'CK', card: 'Thẻ' }
@@ -61,9 +65,10 @@ export function ReportsApp(props: { floorRepo: FloorRepo; menuRepo: MenuRepo }) 
   const r = range ?? { preset: 'today' as const, ...presetDays('today', now, dayStart) }
 
   if (!floor) return <div className="menu-app loading">Đang tải…</div>
-  const page = route[0] === 'doanh-thu' ? 'revenue' : route[0] === 'kiem-soat' ? 'control' : route[1] ? 'bill' : 'bills'
+  const page = route[0] === 'doanh-thu' ? 'revenue' : route[0] === 'kiem-soat' ? 'control' : route[0] === 'bao-cao-ca' ? 'shifts' : route[1] ? 'bill' : 'bills'
   const canControl = canOpen(session.role, ['kiem-soat'])
   const canRevenue = canOpen(session.role, ['doanh-thu'])
+  const canShifts = canOpen(session.role, ['bao-cao-ca'])
   return (
     <div className="menu-app floor-app reports-app">
       <TopBar />
@@ -79,6 +84,11 @@ export function ReportsApp(props: { floorRepo: FloorRepo; menuRepo: MenuRepo }) 
                 📈 Doanh thu
               </a>
             )}
+            {canShifts && (
+              <a href="#/bao-cao-ca" role="tab" aria-selected={page === 'shifts'} className={page === 'shifts' ? 'is-on' : ''}>
+                🔒 Chốt ca
+              </a>
+            )}
             {canControl && (
               <a href="#/kiem-soat" role="tab" aria-selected={page === 'control'} className={page === 'control' ? 'is-on' : ''}>
                 🛡️ Kiểm soát
@@ -86,11 +96,12 @@ export function ReportsApp(props: { floorRepo: FloorRepo; menuRepo: MenuRepo }) 
             )}
           </div>
         )}
-        {page !== 'bill' && <RangePicker range={r} now={now} dayStart={dayStart} onChange={setRange} />}
+        {page !== 'bill' && !(page === 'shifts' && route[1]) && <RangePicker range={r} now={now} dayStart={dayStart} onChange={setRange} />}
         {error && <p className="field-error block">{error}</p>}
         {page === 'bills' && <BillsPage repo={floorRepo} floor={floor} range={r} dayStart={dayStart} onError={setError} />}
         {page === 'bill' && <BillDetail repo={floorRepo} floor={floor} billId={route[1]} range={r} dayStart={dayStart} onError={setError} />}
         {page === 'revenue' && <RevenuePage repo={floorRepo} floor={floor} range={r} dayStart={dayStart} onError={setError} />}
+        {page === 'shifts' && <ShiftReportsPage repo={floorRepo} floor={floor} fromDay={r.fromDay} toDay={r.toDay} dayStart={dayStart} shiftId={route[1]} onError={setError} />}
         {page === 'control' && <ControlPage fromDay={r.fromDay} toDay={r.toDay} dayStart={dayStart} />}
       </main>
     </div>
@@ -389,6 +400,9 @@ function RevenuePage(props: { repo: FloorRepo; floor: FloorState; range: Range; 
   const ph = useHistory(props.repo, props.floor, prevFrom, prevTo, dayStart, props.onError)
   const rev = useMemo(() => (h ? revenue(h, range.fromDay, range.toDay, dayStart) : null), [h, range.fromDay, range.toDay, dayStart])
   const prev = useMemo(() => (ph ? revenue(ph, prevFrom, prevTo, dayStart) : null), [ph, prevFrom, prevTo, dayStart])
+  const { areas, tables } = props.floor
+  const byArea = useMemo(() => (h ? revenueByArea(h, { areas, tables }) : []), [h, areas, tables])
+  const prevByArea = useMemo(() => new Map((ph ? revenueByArea(ph, { areas, tables }) : []).map(a => [a.key, a.sales])), [ph, areas, tables])
   const [allItems, setAllItems] = useState(false)
   if (!rev) return <p className="empty">Đang tính doanh thu…</p>
   const prevName = days === 1 ? 'hôm trước' : `${days} ngày trước đó`
@@ -405,7 +419,7 @@ function RevenuePage(props: { repo: FloorRepo; floor: FloorState; range: Range; 
       <section className="card">
         <div className="card-head">
           <h2>Chi tiết</h2>
-          <button type="button" className="btn btn-small" disabled={!rev.bills} onClick={() => downloadCsv(`doanh-thu_${range.fromDay}_${range.toDay}.csv`, revenueCsv(rev))}>
+          <button type="button" className="btn btn-small" disabled={!rev.bills} onClick={() => downloadCsv(`doanh-thu_${range.fromDay}_${range.toDay}.csv`, revenueCsv(rev, byArea))}>
             ⬇ Xuất CSV
           </button>
         </div>
@@ -445,6 +459,22 @@ function RevenuePage(props: { repo: FloorRepo; floor: FloorState; range: Range; 
         <section className="card">
           <h2>Theo cách trả</h2>
           <MethodBar rev={rev} />
+        </section>
+        <section className="card">
+          <div className="card-head">
+            <h2>Theo khu</h2>
+            <span className="muted small">so với {prevName}</span>
+          </div>
+          {!byArea.length && <p className="empty">Chưa có khu.</p>}
+          <Bars
+            rows={byArea.map(a => {
+              const share = rev.sales ? Math.round((a.sales / rev.sales) * 100) : 0
+              const before = prevByArea.get(a.key)
+              const pct = before ? Math.round(((a.sales - before) / before) * 100) : null
+              const delta = pct == null ? '' : ` · ${pct > 0 ? '▲' : pct < 0 ? '▼' : '='} ${Math.abs(pct)}%`
+              return { key: a.key, label: a.name, value: a.sales, note: `${a.bills} HĐ · ${share}%${delta}` }
+            })}
+          />
         </section>
         {rev.byDay.length > 1 && (
           <section className="card">
@@ -624,11 +654,14 @@ function billsCsv(bills: Bill[], h: BillHistory): string {
   ])
 }
 
-function revenueCsv(rev: Revenue): string {
+function revenueCsv(rev: Revenue, byArea: AreaRow[]): string {
   return csv([
     ['Ngày', 'Số hoá đơn', 'Doanh thu'],
     ...rev.byDay.map(d => [dayLabel(d.day, true), d.bills, d.sales]),
     ['Tổng', rev.bills, rev.sales],
+    [],
+    ['Khu', 'Số hoá đơn', 'Doanh thu'],
+    ...byArea.map(a => [a.name, a.bills, a.sales]),
     [],
     ['Món', 'Số lượng', 'Tiền hàng'],
     ...rev.items.map(i => [i.name, i.qty, i.amount]),

@@ -22,6 +22,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
   return data as T
 }
 
+/** A printer plugged into the bridge's computer by USB (the bridge reports it as "usb-<Windows printer name>"). */
+export const isUsbHost = (host: string) => host.startsWith('usb-')
+
 export interface FoundPrinter {
   host: string
   port: number
@@ -64,7 +67,7 @@ export async function sendNetwork(agentId: string, host: string, port: number, d
     await new Promise(r => setTimeout(r, 600))
     const st = await rpc<{ status: string; error: string } | null>('print_job_status', { p_id: id })
     if (st?.status === 'done') return
-    if (st?.status === 'failed') throw new Error(`Máy in ${host}: ${st.error || 'không in được'}`)
+    if (st?.status === 'failed') throw new Error(`Máy in ${isUsbHost(host) ? 'USB' : host}: ${st.error || 'không in được'}`)
   }
   throw new Error('App cầu nối chưa in sau 30 giây: kiểm tra máy tính chạy cầu nối còn bật và có mạng')
 }

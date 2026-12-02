@@ -5,6 +5,7 @@
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './context'
+import { roleCan } from './permissions'
 import { SCREEN_LABEL, canOpen, homeRoute, isSettingsScreen, manageFor, navFor, screenOf, settingsFor } from './guards'
 import { ROLE_LABEL, type Branch } from './types'
 import { ReposContext, useNow, useRoute, useSource } from '../floor/hooks'
@@ -65,7 +66,9 @@ function Bell(props: { repo: FloorRepo }) {
   const { session } = useAuth()
   const floor = useSource<FloorState>(props.repo)
   const now = useNow(30_000, floor?.clockOffset ?? 0)
-  const events = useMemo(() => (floor ? floorEvents(floor, now) : []), [floor, now])
+  // 💵 thu tiền only for whoever sees revenue: chủ quán, quản lý (audit.view)
+  const money = roleCan(session.role, 'audit.view')
+  const events = useMemo(() => (floor ? floorEvents(floor, now).filter(e => money || e.kind !== 'paid') : []), [floor, now, money])
   const [seen, setSeen] = useState(readSeen)
   const [open, setOpen] = useState(false)
   const [pop, setPop] = useState<FloorEvent | null>(null)

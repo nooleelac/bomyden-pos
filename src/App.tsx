@@ -142,7 +142,7 @@ function Screens(props: { repos: Repos }) {
   if (top === 'bep') return <KitchenApp floorRepo={repos.floor} menuRepo={repos.menu} />
   if (top === 'nhan-vien') return <StaffApp />
   if (top === 'cai-dat') return <SettingsApp />
-  if (top === 'hoa-don' || top === 'doanh-thu' || top === 'kiem-soat') return <ReportsApp floorRepo={repos.floor} menuRepo={repos.menu} />
+  if (top === 'hoa-don' || top === 'doanh-thu' || top === 'kiem-soat' || top === 'bao-cao-ca') return <ReportsApp floorRepo={repos.floor} menuRepo={repos.menu} />
   if (top === 'thu-ngan' || top === 'ca') return <CashierApp floorRepo={repos.floor} menuRepo={repos.menu} />
   if (top === '' || top === 'ban' || top === 'don') return <FloorApp floorRepo={repos.floor} menuRepo={repos.menu} />
   return <MenuApp repo={repos.menu} role={me.role} />

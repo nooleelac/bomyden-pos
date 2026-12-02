@@ -5,7 +5,7 @@
 import { roleCan } from '../../auth/permissions'
 import { useEffect, useState } from 'react'
 import type { NetworkTarget } from '../../cashier/paper'
-import { listAgents, networkPrintingAvailable, type PrintAgent } from '../../cashier/printers/network'
+import { isUsbHost, listAgents, networkPrintingAvailable, type PrintAgent } from '../../cashier/printers/network'
 import { newId } from '../../menu/repo'
 import { areaTables, openOrdersAt } from '../logic'
 import type { FloorRepo } from '../repo'
@@ -256,7 +256,7 @@ function AreaPrinter(props: { area: Area; agents: PrintAgent[]; onPick: (p: Netw
   )
   // keep the saved one even when its bridge is offline or no longer lists it
   if (cur && !options.some(o => printerKey(o) === printerKey(cur))) options.unshift(cur)
-  const label = (o: NetworkTarget) => `${o.name}${o.name === o.host ? '' : ` (${o.host})`} · ${o.agentName || 'cầu nối'}`
+  const label = (o: NetworkTarget) => `${o.name}${o.name === o.host || isUsbHost(o.host) ? '' : ` (${o.host})`} · ${o.agentName || 'cầu nối'}`
   return (
     <label className="field area-printer">
       <span className="field-label">Máy in của khu</span>

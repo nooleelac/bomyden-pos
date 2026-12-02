@@ -126,3 +126,16 @@ export async function printBlocks(blocks: Block[], title = 'Hoá đơn', printer
   if (t.kind === 'bluetooth') return sendBluetooth(t.id, data)
   return sendNetwork(t.agentId, t.host, t.port, data, title)
 }
+
+/** The bill just paid on this device (PayScreen sets it): BillPage prints it once by itself when Tự in is on. Kept in
+ *  memory only, so reopening or reloading an old bill never prints it again. */
+let justPaid = ''
+export const markJustPaid = (billId: string) => {
+  justPaid = billId
+}
+/** True once for the bill just paid here, then false. */
+export function takeJustPaid(billId: string): boolean {
+  if (!billId || justPaid !== billId) return false
+  justPaid = ''
+  return true
+}

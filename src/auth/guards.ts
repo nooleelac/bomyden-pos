@@ -8,7 +8,7 @@ import { ROLES, type Role } from './types'
 /** Manager or owner by role (labels only; what someone may do comes from their permissions). */
 export const isManager = (r: Role | null | undefined): boolean => r === 'manager' || r === 'owner'
 
-export type Screen = 'floor' | 'floor-setup' | 'kitchen' | 'cashier' | 'shift' | 'staff' | 'menu-order' | 'menu-soldout' | 'menu-admin' | 'settings' | 'payment-settings' | 'print-settings' | 'receipt-template' | 'branches' | 'opening-hours' | 'guest-qr' | 'online-settings' | 'notify-settings' | 'theme-settings' | 'orders' | 'bills' | 'revenue' | 'control'
+export type Screen = 'floor' | 'floor-setup' | 'kitchen' | 'cashier' | 'shift' | 'staff' | 'menu-order' | 'menu-soldout' | 'menu-admin' | 'settings' | 'payment-settings' | 'print-settings' | 'receipt-template' | 'branches' | 'opening-hours' | 'guest-qr' | 'online-settings' | 'notify-settings' | 'theme-settings' | 'orders' | 'bills' | 'revenue' | 'control' | 'shift-reports'
 
 /** A screen opens with any one of these permissions. */
 const ACCESS: Record<Screen, Perm[]> = {
@@ -37,10 +37,12 @@ const ACCESS: Record<Screen, Perm[]> = {
   // the branch's colours: whoever sets the shop up (owner, manager)
   'theme-settings': ['settings.edit'],
   orders: ['order.take'],
-  // the database shows bills and payments to pay.collect or shift.manage (0009); Doanh thu goes with Xem nhật ký
-  // (owner and manager by default)
-  bills: ['pay.collect', 'shift.manage'],
+  // Lịch sử hoá đơn and Doanh thu go with Xem nhật ký (owner and manager by default); thu ngân only reprints the
+  // bills it just took, from Thu ngân (billVisible)
+  bills: ['audit.view'],
   revenue: ['audit.view'],
+  // Báo cáo chốt ca: every drawer's counts and differences, for whoever sees revenue
+  'shift-reports': ['audit.view'],
   // huỷ món, giảm giá, in lại, két lệch, xoá: for whoever reads the audit log (0029)
   control: ['audit.view'],
 }
@@ -69,6 +71,7 @@ export const SCREEN_LABEL: Record<Screen, string> = {
   bills: 'Quản lý hoá đơn',
   revenue: 'Quản lý doanh thu',
   control: 'Kiểm soát thất thoát',
+  'shift-reports': 'Báo cáo chốt ca',
 }
 
 /** The screen a route opens: #/ban, #/ban/caidat, #/bep/…, #/thu-ngan/…, #/ca, #/nhan-vien, #/cai-dat, menu routes. */
@@ -84,6 +87,7 @@ export function screenOf(route: string[]): Screen {
   if (top === 'hoa-don') return 'bills'
   if (top === 'doanh-thu') return 'revenue'
   if (top === 'kiem-soat') return 'control'
+  if (top === 'bao-cao-ca') return 'shift-reports'
   if (top === 'soldout') return 'menu-soldout'
   if (top === 'categories' || top === 'items' || top === 'groups') return 'menu-admin'
   return 'menu-order'
@@ -178,6 +182,7 @@ export function manageFor(role: Role): NavItem[] {
   const all: NavItem[] = [
     { href: '#/hoa-don', label: 'Quản lý hoá đơn', icon: '🧾', screen: 'bills' },
     { href: '#/doanh-thu', label: 'Quản lý doanh thu', icon: '📈', screen: 'revenue' },
+    { href: '#/bao-cao-ca', label: 'Báo cáo chốt ca', icon: '🔒', screen: 'shift-reports' },
     { href: '#/kiem-soat', label: 'Kiểm soát thất thoát', icon: '🛡️', screen: 'control' },
   ]
   return all.filter(l => canOpen(role, l.screen))

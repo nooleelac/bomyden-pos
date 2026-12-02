@@ -5,7 +5,6 @@ import { Fragment, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/context'
 import { roleCan } from '../../auth/permissions'
 import { METHOD_LABEL, formatMoney, formatVnd, type PayMethod } from '../../lib/billing'
-import { DEFAULT_REGISTER } from '../../floor/engine'
 import { errText } from '../../floor/hooks'
 import { clock, isOpen } from '../../floor/logic'
 import type { FloorRepo } from '../../floor/repo'
@@ -15,26 +14,30 @@ import { printBlocks } from '../print'
 import { DENOMINATIONS, bankRowLabel, countedTotal, openShiftOf, shiftSummary } from '../shift'
 import { MoneyInput, ReceiptPreview } from './ui'
 import { usePrintSettings } from '../paper'
+import { registerChoices, setRegister, useRegister } from '../register'
 
 export function ShiftScreen(props: { floor: FloorState; repo: FloorRepo; me: string; now: Date; onError: (m: string) => void; onInfo: (m: string) => void }) {
   const { floor, repo } = props
-  const shift = openShiftOf(floor.shifts, DEFAULT_REGISTER)
+  const register = useRegister()
+  const role = useAuth().session.role
+  const shift = openShiftOf(floor.shifts, register)
   const closed = floor.shifts.filter(s => s.closedAt).sort((a, b) => (b.closedAt ?? '').localeCompare(a.closedAt ?? ''))
   const [viewing, setViewing] = useState<string | null>(null)
   const shown = viewing ? floor.shifts.find(s => s.id === viewing) ?? null : null
-  const purge = roleCan(useAuth().session.role, 'admin.delete')
+  const purge = roleCan(role, 'admin.delete')
   const remove = (s: Shift) => {
     if (!confirm(`Xoá vĩnh viễn ca ${s.register} · ${s.openedBy} · ${fmtDate(s.openedAt)} ${clock(s.openedAt)}? Hoá đơn trong ca vẫn giữ (không thuộc ca nào). Không khôi phục được.`)) return
     repo.adminDelete('shift', s.id).then(() => (setViewing(null), props.onInfo('Đã xoá ca')), e => props.onError(errText(e)))
   }
   return (
     <main className="cashier-main shift-screen">
+      {!shown && <RegisterPicker floor={floor} register={register} canChange={roleCan(role, 'shift.manage')} seesOthers={roleCan(role, 'audit.view')} />}
       {shown ? (
         <ClosedShift floor={floor} shift={shown} onBack={() => setViewing(null)} onDelete={purge ? () => remove(shown) : undefined} onError={props.onError} />
       ) : shift ? (
         <CloseShift key={shift.id} floor={floor} repo={repo} shift={shift} me={props.me} onError={props.onError} onInfo={props.onInfo} />
       ) : (
-        <OpenShift floor={floor} repo={repo} last={closed[0] ?? null} onError={props.onError} onInfo={props.onInfo} />
+        <OpenShift floor={floor} repo={repo} register={register} last={closed.find(s => s.register === register) ?? null} onError={props.onError} onInfo={props.onInfo} />
       )}
       {closed.length > 0 && !shown && (
         <section className="card">
@@ -65,7 +68,49 @@ export function ShiftScreen(props: { floor: FloorState; repo: FloorRepo; me: str
   )
 }
 
-function OpenShift(props: { floor: FloorState; repo: FloorRepo; last: Shift | null; onError: (m: string) => void; onInfo: (m: string) => void }) {
+/**
+ * Két của máy này: each drawer (Trong nhà, Ngoài trời…) has its own shift and its own cashier; cash taken on this
+ * device goes into this drawer. Owners and managers also see the other drawers still open and can switch to one to
+ * close it.
+ */
+function RegisterPicker(props: { floor: FloorState; register: string; canChange: boolean; seesOthers: boolean }) {
+  const { floor, register } = props
+  const others = props.seesOthers ? floor.shifts.filter(s => !s.closedAt && s.register !== register) : []
+  return (
+    <section className="card register-pick">
+      <div className="card-head">
+        <h2>Két của máy này: {register}</h2>
+      </div>
+      {props.canChange && (
+        <div className="chip-row">
+          {registerChoices(floor, register).map(r => (
+            <button key={r} type="button" className={'chip chip-sm' + (r === register ? ' is-on' : '')} aria-pressed={r === register} onClick={() => setRegister(r)}>
+              {r}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="muted small">
+        Mỗi két một người giữ và chốt ca riêng. Tiền mặt thu trên máy này vào két {register}. Máy trong nhà chọn két trong nhà, máy ngoài trời chọn két ngoài
+        trời.
+      </p>
+      {others.length > 0 && (
+        <ul className="muted small hint-list">
+          {others.map(s => (
+            <li key={s.id}>
+              Két <b>{s.register}</b> đang mở ca: {s.openedBy} từ {clock(s.openedAt)} {fmtDate(s.openedAt)}.{' '}
+              <button type="button" className="link small" onClick={() => setRegister(s.register)}>
+                Chuyển máy này sang két {s.register}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function OpenShift(props: { floor: FloorState; repo: FloorRepo; register: string; last: Shift | null; onError: (m: string) => void; onInfo: (m: string) => void }) {
   const suggested = props.last?.countedCash ?? null
   const [float, setFloat] = useState<number | null>(suggested)
   const [busy, setBusy] = useState(false)
@@ -73,7 +118,7 @@ function OpenShift(props: { floor: FloorState; repo: FloorRepo; last: Shift | nu
     if (float == null) return
     setBusy(true)
     try {
-      await props.repo.openShift({ openingFloat: float, register: DEFAULT_REGISTER })
+      await props.repo.openShift({ openingFloat: float, register: props.register })
       props.onInfo('Đã mở ca')
     } catch (e) {
       props.onError(errText(e))
@@ -83,7 +128,7 @@ function OpenShift(props: { floor: FloorState; repo: FloorRepo; last: Shift | nu
   }
   return (
     <section className="card open-shift">
-      <h1>Mở ca · {DEFAULT_REGISTER}</h1>
+      <h1>Mở ca · {props.register}</h1>
       <p className="muted">Đếm tiền lẻ có sẵn trong két và nhập số tiền đầu ca. Phải mở ca mới thu tiền được.</p>
       <label className="field">
         <span className="field-label">Tiền đầu ca</span>

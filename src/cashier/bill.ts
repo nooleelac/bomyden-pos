@@ -155,3 +155,12 @@ export function billData(s: FloorState, bill: Bill, print?: { count: number; at:
 export function billSummary(b: Bill): string {
   return `${b.billNo} · ${receiptTableTitle(b.tableLabel)} · ${formatMoney(b.total)}đ`
 }
+
+/**
+ * Lịch sử hoá đơn is for whoever sees revenue (audit.view: chủ quán, quản lý). Others see only the bills paid in the
+ * last RECENT_BILL_MIN minutes, enough to reprint the one they just took.
+ */
+export const RECENT_BILL_MIN = 15
+export function billVisible(seesHistory: boolean, paidAt: string, now: Date): boolean {
+  return seesHistory || now.getTime() - new Date(paidAt).getTime() <= RECENT_BILL_MIN * 60_000
+}
