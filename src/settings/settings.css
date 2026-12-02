@@ -97,6 +97,14 @@
 .qr-card .btn-pair { justify-content: center; margin-top: 4px; }
 .qr-pick { align-items: center; margin: 8px 0; }
 .qr-card.is-picked { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.qr-text-edit { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.qr-text-fields { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.qr-text-fields input { width: 100%; }
+.qr-text-preview { flex: 0 0 180px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; background: #fff; color: #000; overflow-wrap: anywhere; }
+.qr-text-preview .s { font-size: 13px; }
+.qr-text-preview .t { font-size: 22px; }
+.qr-text-box { width: 96px; height: 96px; display: grid; place-items: center; border: 2px solid #000; font-weight: 700; color: #666; }
+@media (max-width: 520px) { .qr-text-preview { flex-basis: 100%; } }
 .qr-check { display: flex; align-items: center; gap: 6px; align-self: flex-start; font-size: 14px; cursor: pointer; }
 .qr-check input { width: 20px; height: 20px; min-height: 0; }
 .qr-img { cursor: pointer; }

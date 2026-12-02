@@ -172,6 +172,8 @@ export function createSupabaseFloorRepo(db: SupabaseClient, opts: SupabaseFloorO
         // 0023: missing column (not migrated yet) reads as on; the QR page itself says when the server is not ready
         guestOrder: sh.guest_order !== false,
         guestCallChips: chipsFrom(sh.guest_call_chips),
+        // 0044: a missing column (not migrated yet) reads as the default text
+        qrSticker: { title: s((sh.qr_sticker as Row | null)?.title), hint: s((sh.qr_sticker as Row | null)?.hint) },
         guestGeo: { lat: nn(sh.guest_geo_lat), lng: nn(sh.guest_geo_lng), radius: nn(sh.guest_geo_radius) },
         // 0027: a missing column (not migrated yet) reads as off
         onlineOrder: sh.online_order === true,
@@ -445,6 +447,10 @@ export function createSupabaseFloorRepo(db: SupabaseClient, opts: SupabaseFloorO
     setGuestCallChips: p => {
       const v = E.checkCallChips(p)
       return call('set_guest_call_chips', { p: v }, (st, c) => E.setGuestCallChips(st, v, c))
+    },
+    setQrSticker: p => {
+      const v = E.checkQrSticker(p)
+      return call('set_qr_sticker', { p: v }, (st, c) => E.setQrSticker(st, v, c))
     },
     saveTable: t =>
       act(async () => {

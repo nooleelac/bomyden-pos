@@ -15,7 +15,8 @@ import type { Menu } from '../menu/types'
 import { TEXT_MAX, receiptTemplate } from '../cashier/template'
 import { allKitchenLines, groupLabel, isOpen, isUnfinished, lineText, openOrdersAt, orderLabel, tableName, ticketKey, type KitchenLine } from './logic'
 import {
-  activeGeo, CALL_CHIP_LEN, CALL_CHIP_MAX, NOTE_MAX, VOID_REASONS, RUSH_REASONS,
+  activeGeo, CALL_CHIP_LEN, CALL_CHIP_MAX, NOTE_MAX, QR_HINT_LEN, QR_TITLE_LEN, VOID_REASONS, RUSH_REASONS,
+  type QrSticker,
   type Actor, type Area, type BankAccount, type BankTxn, type Bill, type CallChips, type FloorSettings, type FloorState, type GuestGeoSettings, type GuestRequest, type OnlineOrder, type OnlinePay, type Line, type LineMod, type LineStatus, type Notice, type Order, type PaymentSettings, type ReceiptSettings, type SendLineInput, type Shift, type ShopProfile, type SidePart, type Table,
 } from './types'
 
@@ -1362,6 +1363,20 @@ export function checkCallChips(p: CallChips): CallChips {
 export function setGuestCallChips(s: FloorState, p: CallChips, c: Ctx): FloorState {
   need(c, 'settings.edit')
   return { ...s, settings: { ...s.settings, guestCallChips: checkCallChips(p) } }
+}
+
+/** Chữ trên tem QR: spaces collapsed; empty = the default; at most QR_TITLE_LEN / QR_HINT_LEN characters. */
+export function checkQrSticker(p: QrSticker): QrSticker {
+  const clean = (x: string) => x.trim().replace(/\s+/g, ' ')
+  const v = { title: clean(p.title), hint: clean(p.hint) }
+  if (v.title.length > QR_TITLE_LEN) fail(`Dòng trên mã dài quá ${QR_TITLE_LEN} ký tự`)
+  if (v.hint.length > QR_HINT_LEN) fail(`Dòng dưới tên bàn dài quá ${QR_HINT_LEN} ký tự`)
+  return v
+}
+
+export function setQrSticker(s: FloorState, p: QrSticker, c: Ctx): FloorState {
+  need(c, 'settings.edit')
+  return { ...s, settings: { ...s.settings, qrSticker: checkQrSticker(p) } }
 }
 
 /** Chống phá: a valid shop position when the radius is on; the radius 20–5000 m. */

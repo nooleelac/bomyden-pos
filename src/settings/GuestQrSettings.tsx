@@ -8,11 +8,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/context'
 import { roleCan } from '../auth/permissions'
 import { qrSvg } from '../cashier/print'
-import { checkCallChips, checkGuestGeo } from '../floor/engine'
+import { checkCallChips, checkGuestGeo, checkQrSticker } from '../floor/engine'
 import { parseLatLng, RADIUS_MAX, RADIUS_MIN, RADIUS_PRESETS } from '../lib/geo'
 import { errText } from '../floor/hooks'
 import type { FloorRepo } from '../floor/repo'
-import { CALL_CHIP_LEN, CALL_CHIP_MAX, callChips, DEFAULT_CALL_CHIPS, type CallChips, type FloorState, type Table } from '../floor/types'
+import {
+  CALL_CHIP_LEN, CALL_CHIP_MAX, callChips, DEFAULT_CALL_CHIPS, QR_HINT_DEFAULT, QR_HINT_LEN, QR_TITLE_LEN, qrStickerText,
+  type CallChips, type FloorState, type QrSticker, type Table,
+} from '../floor/types'
 import { Section, Switch } from '../menu/ui'
 
 /** The link a table's QR opens: this app's address with #/goi/<token>. */
@@ -23,9 +26,9 @@ function guestLink(token: string): string {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** A4 sheets, 3 × 4 stickers each (about 6 × 7 cm), printed from a hidden frame. */
-function printStickers(shop: string, tables: Table[]) {
+function printStickers(text: QrSticker, tables: Table[]) {
   const cards = tables
-    .map(t => `<div class="c"><b class="s">${esc(shop)}</b>${qrSvg(guestLink(t.qrToken!), `Mã QR bàn ${esc(t.name)}`)}<b class="t">Bàn ${esc(t.name)}</b><span>Quét mã để xem thực đơn và gọi món</span></div>`)
+    .map(t => `<div class="c"><b class="s">${esc(text.title)}</b>${qrSvg(guestLink(t.qrToken!), `Mã QR bàn ${esc(t.name)}`)}<b class="t">Bàn ${esc(t.name)}</b><span>${esc(text.hint)}</span></div>`)
     .join('')
   const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Mã QR gọi món</title><style>
 @page { size: A4; margin: 10mm; }
@@ -96,6 +99,7 @@ export function GuestQrSettings(props: { floor: FloorState; repo: FloorRepo; onE
       return next
     })
   const areas = [...floor.areas].sort((a, b) => a.sort - b.sort).map(a => ({ ...a, ids: ready.filter(t => t.areaId === a.id).map(t => t.id) })).filter(a => a.ids.length)
+  const sticker = qrStickerText(floor.settings.qrSticker, floor.shop.name)
   const copy = (t: Table) =>
     navigator.clipboard?.writeText(guestLink(t.qrToken!)).then(() => props.onInfo(`Đã chép link bàn ${t.name}`), () => props.onError('Không chép được: giữ vào link để chép'))
 
@@ -118,10 +122,12 @@ export function GuestQrSettings(props: { floor: FloorState; repo: FloorRepo; onE
 
       <CallChipsSection floor={floor} repo={repo} canEdit={canSettings} onError={props.onError} onInfo={props.onInfo} />
 
+      <StickerTextSection floor={floor} repo={repo} canEdit={canSettings} onError={props.onError} onInfo={props.onInfo} />
+
       <Section
         title={`Tem dán bàn (${ready.length}/${tables.length})`}
         aside={
-          <button type="button" className="btn btn-primary btn-small" disabled={!ready.length} onClick={() => printStickers(floor.shop.name, chosen.length ? chosen : ready)}>
+          <button type="button" className="btn btn-primary btn-small" disabled={!ready.length} onClick={() => printStickers(sticker, chosen.length ? chosen : ready)}>
             {chosen.length ? `🖨 In ${chosen.length} bàn đã chọn` : '🖨 In tất cả'}
           </button>
         }
@@ -160,7 +166,7 @@ export function GuestQrSettings(props: { floor: FloorState; repo: FloorRepo; onE
               <b>Bàn {t.name}</b>
               <span className="muted small">{floor.areas.find(a => a.id === t.areaId)?.name}</span>
               <div className="btn-pair">
-                <button type="button" className="btn btn-small" onClick={() => printStickers(floor.shop.name, [t])}>
+                <button type="button" className="btn btn-small" onClick={() => printStickers(sticker, [t])}>
                   In
                 </button>
                 <a className="btn btn-small" href={guestLink(t.qrToken!)} target="_blank" rel="noreferrer">
@@ -183,7 +189,67 @@ export function GuestQrSettings(props: { floor: FloorState; repo: FloorRepo; onE
   )
 }
 
-const CHIP_LISTS: { kind: keyof CallChips; title: string; hint: string; placeholder: string }[] = [
+/** Chữ trên tem: the line above the QR (tên quán by default) and the line under the table name; saved for the branch. */
+function StickerTextSection(props: { floor: FloorState; repo: FloorRepo; canEdit: boolean; onError: (m: string) => void; onInfo: (m: string) => void }) {
+  const shopName = props.floor.shop.name
+  const saved = { title: props.floor.settings.qrSticker?.title ?? '', hint: props.floor.settings.qrSticker?.hint ?? '' }
+  const [draft, setDraft] = useState<QrSticker>(saved)
+  const [saving, setSaving] = useState(false)
+  const dirty = draft.title.trim() !== saved.title || draft.hint.trim() !== saved.hint
+  const shown = qrStickerText(draft, shopName)
+  const save = () => {
+    let v: QrSticker
+    try {
+      v = checkQrSticker(draft)
+    } catch (e) {
+      return props.onError(errText(e))
+    }
+    setDraft(v)
+    setSaving(true)
+    props.repo
+      .setQrSticker(v)
+      .then(() => props.onInfo('Đã lưu chữ trên tem: in lại tem để dán'), e => props.onError(errText(e)))
+      .finally(() => setSaving(false))
+  }
+
+  return (
+    <Section
+      title="Chữ trên tem"
+      aside={
+        props.canEdit && (
+          <button type="button" className="btn btn-primary btn-small" disabled={!dirty || saving} onClick={save}>
+            {saving ? 'Đang lưu…' : 'Lưu'}
+          </button>
+        )
+      }
+    >
+      <div className="qr-text-edit">
+        <div className="qr-text-fields">
+          <label className="field">
+            <span className="field-label">Dòng trên mã QR</span>
+            <input maxLength={QR_TITLE_LEN} placeholder={shopName} value={draft.title} disabled={!props.canEdit} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} />
+          </label>
+          <label className="field">
+            <span className="field-label">Dòng dưới tên bàn</span>
+            <input maxLength={QR_HINT_LEN} placeholder={QR_HINT_DEFAULT} value={draft.hint} disabled={!props.canEdit} onChange={e => setDraft(d => ({ ...d, hint: e.target.value }))} />
+          </label>
+          <p className="muted small">Để trống là dùng chữ mặc định (tên quán và câu hướng dẫn quét mã). Sửa xong bấm Lưu rồi in lại tem.</p>
+        </div>
+        <div className="qr-text-preview" aria-label="Xem trước tem">
+          <b className="s">{shown.title}</b>
+          <span className="qr-text-box" aria-hidden>
+            QR
+          </span>
+          <b className="t">Bàn 1</b>
+          <span className="small">{shown.hint}</span>
+        </div>
+      </div>
+      {!props.canEdit && <p className="muted small">Cần quyền Cài đặt đăng nhập và quán để sửa.</p>}
+    </Section>
+  )
+}
+
+const CHIP_LISTS:{ kind: keyof CallChips; title: string; hint: string; placeholder: string }[] = [
   { kind: 'service', title: '🙋 Gọi phục vụ', hint: 'Khách chạm để báo cần gì (chọn được nhiều câu)', placeholder: 'VD: Thêm khăn giấy' },
   { kind: 'bill', title: '🧾 Gọi thanh toán', hint: 'Khách chạm để báo cách trả tiền (chọn một)', placeholder: 'VD: Ví MoMo' },
 ]

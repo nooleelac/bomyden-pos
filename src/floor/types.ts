@@ -217,6 +217,8 @@ export interface FloorSettings {
   guestOrder?: boolean
   /** Quick picks on Gọi phục vụ / Gọi thanh toán (0025); a missing list = DEFAULT_CALL_CHIPS. */
   guestCallChips?: Partial<CallChips>
+  /** Chữ trên tem QR dán bàn (0044); an empty or missing one = the default (tên quán / QR_HINT_DEFAULT). */
+  qrSticker?: QrSticker
   /** Chống phá (0026): the shop's position and the radius guests must be within; on only when all three are set. */
   guestGeo?: GuestGeoSettings
   /** Nhận đơn online (0027 branch_settings.online_order); the database's default is off, missing = on (sample). */
@@ -338,8 +340,23 @@ export const DEFAULT_CALL_CHIPS: CallChips = {
 export const CALL_CHIP_MAX = 12
 export const CALL_CHIP_LEN = 30
 
+/** Chữ trên tem QR: dòng trên mã (title) and dòng dưới tên bàn (hint). '' = the default. */
+export interface QrSticker {
+  title: string
+  hint: string
+}
+export const QR_HINT_DEFAULT = 'Quét mã để xem thực đơn và gọi món'
+export const QR_TITLE_LEN = 40
+export const QR_HINT_LEN = 80
+
+/** What the sticker prints: the saved text, or the shop name / QR_HINT_DEFAULT where it is empty. */
+export const qrStickerText = (q: Partial<QrSticker> | null | undefined, shopName: string): QrSticker => ({
+  title: q?.title?.trim() || shopName,
+  hint: q?.hint?.trim() || QR_HINT_DEFAULT,
+})
+
 /** The branch's lists, a missing one filled with the default. */
-export const callChips = (c: Partial<CallChips> | null | undefined): CallChips => ({
+export const callChips =(c: Partial<CallChips> | null | undefined): CallChips => ({
   service: c?.service ?? DEFAULT_CALL_CHIPS.service,
   bill: c?.bill ?? DEFAULT_CALL_CHIPS.bill,
 })

@@ -9,7 +9,7 @@ import type { Menu } from '../menu/types'
 import { newId } from '../menu/repo'
 import * as E from './engine'
 import { seedFloor } from './seed'
-import type { Actor, Area, BankFeedStatus, BillHistory, BillPlace, CallChips, GuestGeoSettings, FloorState, LineStatus, PaymentSettings, ReceiptSettings, SendLineInput, Shift, Table } from './types'
+import type { Actor, Area, BankFeedStatus, BillHistory, BillPlace, CallChips, GuestGeoSettings, QrSticker, FloorState, LineStatus, PaymentSettings, ReceiptSettings, SendLineInput, Shift, Table } from './types'
 
 export interface FloorRepo {
   readonly source: 'sample' | 'supabase'
@@ -78,6 +78,8 @@ export interface FloorRepo {
   setGuestOrder(on: boolean): Promise<void>
   /** Câu gợi ý khi khách gọi phục vụ / thanh toán (settings.edit). */
   setGuestCallChips(p: CallChips): Promise<void>
+  /** Chữ trên tem QR dán bàn: dòng trên mã và dòng dưới tên bàn (settings.edit). */
+  setQrSticker(p: QrSticker): Promise<void>
   /** Chống phá: the shop's position and the radius guests must be within (null radius = off) (settings.edit). */
   setGuestGeo(p: GuestGeoSettings): Promise<void>
   /** Sample only: a guest's request from the QR page of another tab (the database takes it through guest_place_order). */
@@ -278,6 +280,7 @@ export function createMemoryFloorRepo(opts: MemoryFloorOptions): FloorRepo {
     tableQrTokens: id => run((s, c) => E.tableQrTokens(s, id, c)),
     setGuestOrder: on => run((s, c) => E.setGuestOrder(s, on, c)),
     setGuestCallChips: p => run((s, c) => E.setGuestCallChips(s, p, c)),
+    setQrSticker: p => run((s, c) => E.setQrSticker(s, p, c)),
     setGuestGeo: p => run((s, c) => E.setGuestGeo(s, p, c)),
     quoteOnline: (id, p) => run((s, c) => E.quoteOnlineOrder(s, id, p, c)),
     acceptOnline: id => runId((s, c) => E.acceptOnlineOrder(s, id, c)),

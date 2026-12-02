@@ -7,7 +7,7 @@ import * as E from './engine'
 import { floorEvents } from './notify'
 import { createMemoryFloorRepo } from './repo'
 import { seedFloor } from './seed'
-import { callChips, DEFAULT_CALL_CHIPS, type Actor, type FloorState, type SendLineInput } from './types'
+import { callChips, DEFAULT_CALL_CHIPS, QR_HINT_DEFAULT, qrStickerText, type Actor, type FloorState, type SendLineInput } from './types'
 
 const menu = seedMenu()
 const T0 = new Date('2026-10-29T12:00:00Z')
@@ -130,6 +130,17 @@ describe('khách gọi món qua QR', () => {
     expect(() => E.setGuestCallChips(s, { service: ['x'.repeat(31)], bill: [] }, manager)).toThrow('dài quá 30')
     expect(() => E.setGuestCallChips(s, { service: Array.from({ length: 13 }, (_, i) => `câu ${i}`), bill: [] }, manager)).toThrow('tối đa 12')
     expect(() => E.setGuestCallChips(s, DEFAULT_CALL_CHIPS, waiter)).toThrow('Chưa có quyền')
+  })
+
+  it('chữ trên tem: the branch sets both lines; empty means the default', () => {
+    const { s } = withQr()
+    expect(qrStickerText(s.settings.qrSticker, 'BÒ MỸ ĐEN')).toEqual({ title: 'BÒ MỸ ĐEN', hint: QR_HINT_DEFAULT })
+    const next = E.setQrSticker(s, { title: '  Bò Mỹ Đen   Quận 1 ', hint: 'Quét để gọi món, không cần chờ' }, manager)
+    expect(next.settings.qrSticker).toEqual({ title: 'Bò Mỹ Đen Quận 1', hint: 'Quét để gọi món, không cần chờ' })
+    expect(qrStickerText(E.setQrSticker(s, { title: '', hint: ' ' }, manager).settings.qrSticker, 'BÒ MỸ ĐEN')).toEqual({ title: 'BÒ MỸ ĐEN', hint: QR_HINT_DEFAULT })
+    expect(() => E.setQrSticker(s, { title: 'x'.repeat(41), hint: '' }, manager)).toThrow('dài quá 40')
+    expect(() => E.setQrSticker(s, { title: '', hint: 'x'.repeat(81) }, manager)).toThrow('dài quá 80')
+    expect(() => E.setQrSticker(s, { title: 'A', hint: '' }, waiter)).toThrow('Chưa có quyền')
   })
 
   it('chống phá: with a radius set, only a phone close enough orders or calls', () => {
